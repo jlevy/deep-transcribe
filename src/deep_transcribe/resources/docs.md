@@ -464,6 +464,25 @@ default browser, where the embedded player works.
 It keeps the command in the foreground until Ctrl-C, and with `--json` the URL is added to
 the output under a `url` key before the serving begins.
 
+### Name the HTML Page
+
+The workspace names its export after the pipeline step that produced it, such as
+`exports/watch_1_2.html`.
+Add `--html PATH` to also write the page to a name you choose, after a normal run or with
+`--export-only`:
+
+```shell
+deep-transcribe --workspace ./output --export-only --html ./hotel-check-in.html --json SOURCE
+```
+
+The page's frame images go in a sibling folder named after the page,
+`./hotel-check-in.assets/`, and the page's references point there, so the two can be moved
+or shared together.
+A rerun replaces the page and rebuilds that folder from what the page references now.
+The workspace export is kept as it was.
+With `--json`, `html` is PATH and `workspace_html` is the workspace export.
+`--open` serves the PATH copy, and `--pdf` prints it.
+
 ### Export a Print PDF
 
 In print, timestamped frames sit to the right of the dialogue. Each frame has a small

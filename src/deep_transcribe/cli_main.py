@@ -437,6 +437,15 @@ def _add_transcription_arguments(
         ),
     )
     execution.add_argument(
+        "--html",
+        type=Path,
+        metavar="PATH",
+        help=(
+            "Also write the page to PATH (a .html file), with its images in a sibling "
+            "<PATH stem>.assets/ folder; the workspace export is kept as well"
+        ),
+    )
+    execution.add_argument(
         "--pdf",
         type=Path,
         metavar="PATH",
@@ -568,9 +577,13 @@ def display_results(
     report: "TranscriptReport | None" = None,
     serve_url: str | None = None,
     pdf_path: Path | None = None,
+    workspace_html_path: Path | None = None,
 ) -> None:
     """
     Display generated artifact paths, and the report when one was built.
+
+    With `--html`, `html_path` is the page at the path the user chose and
+    `workspace_html_path` is the workspace export it was copied from.
 
     `serve_url` is where `--open` is serving the page. With `--json` it belongs in the one
     document; the text form gets it from `_announce_serving` instead, on stderr and
@@ -588,6 +601,8 @@ def display_results(
             "transcript": str(transcript_path.resolve()),
             "html": str(html_path.resolve()),
         }
+        if workspace_html_path is not None:
+            result["workspace_html"] = str(workspace_html_path.resolve())
         # An agent driving the review loop needs to find this without reading the log.
         if suggested.exists():
             result["suggested_segments"] = str(suggested.resolve())
@@ -636,6 +651,11 @@ def display_results(
             workspace, and use `files`, `show`, `help`, and related commands.
             """)
     )
+    if workspace_html_path is not None:
+        rprint(
+            "The workspace copy of the page is at:\n\n"
+            f"    [yellow]{fmt_path(workspace_html_path)}[/yellow]\n"
+        )
     if pdf_path is not None:
         rprint(f"Print PDF is at:\n\n    [yellow]{fmt_path(pdf_path)}[/yellow]")
     if suggested.exists():
@@ -933,6 +953,8 @@ def _run_cli(argv: Sequence[str] | None = None) -> None:
         parser.error("--pdf-browser requires --pdf")
     if args.pdf is not None and args.source is None:
         parser.error("--pdf requires a source")
+    if args.html is not None and args.source is None:
+        parser.error("--html requires a source")
 
     if _handle_documentation_and_skill_options(parser, args):
         return
@@ -964,6 +986,12 @@ def _run_cli(argv: Sequence[str] | None = None) -> None:
 
     if args.source is None:
         parser.error("a source is required unless an action such as --models or --docs is used")
+
+    if args.html is not None:
+        from deep_transcribe.html_export import HTML_SUFFIXES
+
+        if args.html.suffix.lower() not in HTML_SUFFIXES:
+            parser.error("--html must name a .html file")
 
     pdf_browser = None
     if args.pdf is not None:
@@ -1083,11 +1111,19 @@ def _run_cli(argv: Sequence[str] | None = None) -> None:
                 grouping=grouping,
                 report=args.report,
             )
+        # The page the user named, when they named one, is the page: it is what the PDF
+        # prints, what --open serves, and what `html` reports.
+        page_path = outputs.html_path
+        if args.html is not None:
+            from deep_transcribe.html_export import export_html
+
+            page_path = export_html(outputs.html_path, args.html)
+
         pdf_path = None
         if args.pdf is not None and pdf_browser is not None:
             from deep_transcribe.pdf_export import export_pdf
 
-            pdf_path = export_pdf(pdf_browser, outputs.html_path, args.pdf)
+            pdf_path = export_pdf(pdf_browser, page_path, args.pdf)
 
         # Started before anything is printed, because with --json the URL has to go into
         # the one document; nothing reaches the console until display_results runs, so the
@@ -1096,16 +1132,17 @@ def _run_cli(argv: Sequence[str] | None = None) -> None:
         if args.open:
             from deep_transcribe.serve_export import serve_and_open
 
-            served = serve_and_open(outputs.html_path, block=False)
+            served = serve_and_open(page_path, block=False)
 
         display_results(
             workspace,
             outputs.transcript_path,
-            outputs.html_path,
+            page_path,
             as_json=args.json,
             report=outputs.report,
             serve_url=served.url if served is not None else None,
             pdf_path=pdf_path,
+            workspace_html_path=outputs.html_path if args.html is not None else None,
         )
 
         if served is not None:

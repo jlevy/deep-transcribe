@@ -32,9 +32,10 @@ usage: deep-transcribe [-h] [--version] [--basic] [--formatted] [--annotated]
                        [--transcription-model TRANSCRIPTION_MODEL]
                        [--diarize-model DIARIZE_MODEL] [--rerun]
                        [--rerun-processing] [--rerun-from STAGE] [--report]
-                       [--export-only] [--pdf PATH] [--pdf-browser PATH]
-                       [--open] [--json] [--docs | --skill | --install-skill]
-                       [--surfaces LIST] [--agent-base DIR]
+                       [--export-only] [--html PATH] [--pdf PATH]
+                       [--pdf-browser PATH] [--open] [--json] [--docs |
+                       --skill | --install-skill] [--surfaces LIST]
+                       [--agent-base DIR]
                        [SOURCE]
 
 High-quality transcription, formatting, and analysis of videos and podcasts
@@ -164,6 +165,9 @@ Models, Execution, and Output:
                         capitalized spellings to choose --key-term values from
   --export-only         Rebuild the HTML from the cached final item without
                         running any stage, for a template or --elements change
+  --html PATH           Also write the page to PATH (a .html file), with its
+                        images in a sibling <PATH stem>.assets/ folder; the
+                        workspace export is kept as well
   --pdf PATH            Print the HTML to a PDF at PATH using Chrome or
                         Chromium and the print CSS
   --pdf-browser PATH    Use this Chrome, Chromium, or headless shell
@@ -283,9 +287,10 @@ usage: deep-transcribe [-h] [--version] [--basic] [--formatted] [--annotated]
                        [--transcription-model TRANSCRIPTION_MODEL]
                        [--diarize-model DIARIZE_MODEL] [--rerun]
                        [--rerun-processing] [--rerun-from STAGE] [--report]
-                       [--export-only] [--pdf PATH] [--pdf-browser PATH]
-                       [--open] [--json] [--docs | --skill | --install-skill]
-                       [--surfaces LIST] [--agent-base DIR]
+                       [--export-only] [--html PATH] [--pdf PATH]
+                       [--pdf-browser PATH] [--open] [--json] [--docs |
+                       --skill | --install-skill] [--surfaces LIST]
+                       [--agent-base DIR]
                        [SOURCE]
 deep-transcribe: error: argument --models: invalid ModelProvider value: 'invalid'
 ? 2
