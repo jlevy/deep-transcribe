@@ -170,6 +170,8 @@ evidence came from you and which was fetched from the source service.
 It may state only what one of those supports.
 `--web-search` additionally lets it corroborate facts it finds; it is off by default
 because search can mislead.
+Use the Anthropic profile for `--web-search`: the current OpenAI integration rejects
+optional search requests. The OpenAI profile supports runs without `--web-search`.
 Local files have no metadata to fetch and nothing to corroborate, so context is the only
 evidence there.
 

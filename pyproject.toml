@@ -73,6 +73,7 @@ dependencies = [
     # across upgrades. The runtime that executes it comes from the `youtube` extra below.
     "yt-dlp[default]>=2026.11.23",
     "strif>=3.1,<4",
+    "filelock>=4.2.4,<5",
 ]
 
 

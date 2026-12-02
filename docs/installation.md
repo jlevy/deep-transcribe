@@ -31,6 +31,16 @@ Set keys in the process environment, a private `.env.local` or `.env` file in th
 working directory or a parent, or `~/.env.local`. A source checkout includes
 [`.env.template`](../.env.template). Keep secrets out of logs and version control.
 
+Create a fresh key file with owner-only permissions before entering keys:
+
+```shell
+(umask 077; touch .env.local)
+chmod 600 .env.local
+```
+
+The `chmod` also protects an existing file. In a source checkout, copy `.env.template`
+to a new `.env.local` under the same `umask 077`, then enter your keys.
+
 - `DEEPGRAM_API_KEY` serves every new transcription, including `--basic`.
   [Deepgram key setup](https://developers.deepgram.com/docs/create-additional-api-keys)
 - `ANTHROPIC_API_KEY` enables formatting and analysis with the default profile.

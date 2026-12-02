@@ -1,6 +1,8 @@
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
 from typing import cast
 
 
@@ -76,9 +78,11 @@ def _read_model_params(params_path: Path) -> dict[object, object]:
     if not params_path.exists():
         return {}
 
-    from frontmatter_format import read_yaml_file
+    from frontmatter_format import new_yaml
 
-    raw_params = read_yaml_file(params_path)
+    yaml = new_yaml(typ="rt", suppress_vals=None, allow_aliases=True)
+    yaml.preserve_quotes = True
+    raw_params = yaml.load(params_path.read_text(encoding="utf-8"))  # pyright: ignore[reportUnknownMemberType]
     if not isinstance(raw_params, dict):
         raise ValueError(f"Invalid workspace model settings: {params_path}")
     return cast(dict[object, object], raw_params)
@@ -110,16 +114,37 @@ def set_model_profile(
 
     With only_if_unset, preserve any existing model settings too.
     """
-    from frontmatter_format import to_yaml_string
-    from strif import atomic_write_text
+    from filelock import FileLock
+    from frontmatter_format import new_yaml
 
     workspace_path = model_workspace_path(workspace_root)
     params_path = workspace_path / ".kash/settings/params.yml"
-    current_params = _read_model_params(params_path)
-    if only_if_unset and MODEL_SETTING_KEYS.intersection(current_params):
-        return workspace_path
-    updated = {**current_params, **MODEL_PROFILES[provider].as_params()}
-    if updated != current_params:
-        atomic_write_text(params_path, to_yaml_string(updated), make_parents=True)
+    params_path.parent.mkdir(parents=True, exist_ok=True)
+    # The default initializer and explicit selector must make their decisions from
+    # the same serialized state; an atomic rename alone cannot protect that decision.
+    with FileLock(str(params_path) + ".lock", mode=0o600):
+        current_params = _read_model_params(params_path)
+        if only_if_unset and MODEL_SETTING_KEYS.intersection(current_params):
+            return workspace_path
+        selected = MODEL_PROFILES[provider].as_params()
+        if all(current_params.get(key) == value for key, value in selected.items()):
+            return workspace_path
+        current_params.update(selected)
+        mode = S_IMODE(params_path.stat().st_mode) if params_path.exists() else 0o600
+        yaml = new_yaml(typ="rt", suppress_vals=None, allow_aliases=True)
+        yaml.preserve_quotes = True
+        # NamedTemporaryFile creates the staging file owner-only before writing any
+        # existing settings. Restore the previous mode only once serialization ends.
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=params_path.parent, prefix=".params-", delete=False
+        ) as output:
+            staging = Path(output.name)
+            try:
+                yaml.dump(current_params, output)  # pyright: ignore[reportUnknownMemberType]
+                output.close()
+                staging.chmod(mode)
+                staging.replace(params_path)
+            finally:
+                staging.unlink(missing_ok=True)
 
     return workspace_path

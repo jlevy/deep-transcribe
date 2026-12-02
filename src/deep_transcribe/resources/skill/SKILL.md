@@ -64,6 +64,8 @@ Use `--models --workspace PATH` to inspect the target workspace. For a new workf
 only an OpenAI key, add `--models openai` to the first formatted or annotated run. This
 saves the selection for that workspace. Preserve saved models on an existing workspace
 unless the user requests a change.
+Use the Anthropic profile for `--web-search`; the current OpenAI integration rejects
+optional search requests.
 
 Choose the least expensive preset that meets the request and use `--json` when artifact
 paths will be consumed programmatically.

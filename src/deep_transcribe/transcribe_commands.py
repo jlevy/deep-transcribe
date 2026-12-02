@@ -276,10 +276,38 @@ def transcribe_with_options(
     )
 
 
+def _has_video_stream(path: Path) -> bool:
+    """Inspect real video streams, excluding attached cover art in audio containers."""
+    import subprocess
+
+    probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "V:0",
+            "-show_entries",
+            "stream=index",
+            "-of",
+            "csv=p=0",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return bool(probe.stdout.strip())
+
+
 def _capture_video_frames(result: Item) -> Item:
     """Add frames when the upstream media cache has a video track."""
+    from kash.exec import current_runtime_settings
+    from kash.exec.action_exec import check_for_existing_result, validate_action_input
+    from kash.exec.action_registry import look_up_action_class
     from kash.kits.media.actions.transcribe.insert_frame_captures import insert_frame_captures
     from kash.media_base.media_services import get_media_services
+    from kash.model.exec_model import ActionContext, ExecContext
     from kash.model.media_model import MediaUrlType
     from kash.utils.common.url_slice import parse_url_slice
     from kash.utils.file_utils.file_formats_model import MediaType
@@ -299,10 +327,23 @@ def _capture_video_frames(result: Item) -> Item:
             if kind is not None:
                 break
 
+    # Use Kash's own operation identity so frames produced by earlier versions can
+    # be reused even after the full recording has been evicted from the media cache.
+    action = look_up_action_class("insert_frame_captures").create(None)
+    settings = current_runtime_settings()
+    context = ExecContext(action, settings)
+    inputs = ActionInput(items=[result])
+    operation = validate_action_input(context, settings.workspace, action, inputs)
+    cached = check_for_existing_result(ActionContext(context, inputs, operation))
+    if cached:
+        return _thin_frame_captures(cached.items[0])
+
     # The media cache can fetch a video if its cached copy has been removed. Check
     # free space before that lookup as well as before writing the frame images.
     check_frame_capture_space(current_ws().base_dir)
-    if MediaType.video not in cache_resource(source):
+    media = cache_resource(source)
+    video_path = media.get(MediaType.video)
+    if video_path is None or not _has_video_stream(video_path):
         return result
     return _thin_frame_captures(insert_frame_captures(result))
 
