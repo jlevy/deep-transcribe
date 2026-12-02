@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Deep Transcribe Examples</title>
+  <meta name="description" content="Published example outputs from Deep Transcribe: an interactive HTML transcript and a print PDF.">
+  <style>
+    :root {
+      --bg: #fbfaf8;
+      --surface: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d8dee4;
+      --link: #0b5cad;
+      --code-bg: #f2f1ee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111315;
+        --surface: #1a1d21;
+        --text: #e6e8eb;
+        --muted: #9aa4af;
+        --border: #30363d;
+        --link: #6cb6ff;
+        --code-bg: #22262b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main, footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
+    header { padding-top: 3rem; }
+    h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.5rem; }
+    h2 { font-size: 1.3rem; margin: 0 0 0.4rem; }
+    p { margin: 0 0 1rem; }
+    .lede { color: var(--muted); font-size: 1.1rem; }
+    a { color: var(--link); }
+    .card {
+      display: grid;
+      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+      gap: 1.5rem;
+      margin: 2rem 0;
+      padding: 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+    }
+    .links { list-style: none; padding: 0; margin: 0 0 1rem; }
+    .links li { margin: 0.35rem 0; }
+    .links a { font-weight: 600; }
+    pre {
+      margin: 0.5rem 0 0;
+      padding: 0.75rem 1rem;
+      overflow-x: auto;
+      background: var(--code-bg);
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .label { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    footer {
+      padding-top: 1rem;
+      padding-bottom: 3rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    @media (max-width: 40rem) {
+      .card { grid-template-columns: minmax(0, 1fr); }
+      .card img { max-width: 18rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Deep Transcribe Examples</h1>
+      <p class="lede">Deep Transcribe turns a YouTube URL or a local audio or video file into a
+        formatted, annotated transcript with speakers, sections, timestamps, and video
+        frames.</p>
+    </header>
+
+    <section class="card" aria-labelledby="snl-title">
+      <a href="examples/snl-hotel-check-in-transcript.html">
+        <img src="examples/snl-hotel-check-in-transcript-preview.png" width="773" height="1000"
+          alt="Hotel Check In transcript page with timestamped frames beside the dialogue">
+      </a>
+      <div>
+        <h2 id="snl-title">Hotel Check In (SNL)</h2>
+        <p>A Saturday Night Live sketch, just over four minutes long, with five speaking
+          roles, short interjections, and scene changes.</p>
+        <ul class="links">
+          <li><a href="examples/snl-hotel-check-in-transcript.html">Interactive HTML transcript</a></li>
+          <li><a href="examples/snl-hotel-check-in-transcript.pdf">Print PDF</a></li>
+          <li><a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">Original video</a></li>
+        </ul>
+        <p class="label">Command:</p>
+        <pre><code>uvx "deep-transcribe[youtube]" --annotated "https://www.youtube.com/watch?v=kq9Q9-U0vrc"</code></pre>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Source on <a href="https://github.com/jlevy/deep-transcribe">GitHub</a>.
+      Install from <a href="https://pypi.org/project/deep-transcribe/">PyPI</a>.</p>
+  </footer>
+</body>
+</html>

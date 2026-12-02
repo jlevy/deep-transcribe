@@ -167,6 +167,16 @@ Its key defaults:
 - **Pin, lock, and audit:** Commit your `uv.lock`, pin GitHub Actions to a commit SHA or
   immutable tag, and run a vulnerability audit (e.g. `pip-audit`) after changes.
 
+## Published Examples
+
+`.github/workflows/pages.yml` publishes the homepage in `docs/site/` and the example
+outputs in `docs/examples/` (except `lex-501/` and Markdown files) to
+<https://jlevy.github.io/deep-transcribe/> on each push to main that changes them.
+To refresh the SNL example, rerun it with `--pdf` and copy the reported HTML, its
+sibling `.assets/` folder, and the PDF into `docs/examples/` as
+`snl-hotel-check-in-transcript.*`, renaming the asset references in the HTML to match;
+the workflow fails on a missing frame.
+
 ## Publishing Releases
 
 See [publishing.md](publishing.md) for instructions on publishing to PyPI.

@@ -41,6 +41,9 @@ captures in just over four minutes.
 [example-video]: https://www.youtube.com/watch?v=kq9Q9-U0vrc
 [example-pdf]: docs/examples/snl-hotel-check-in-transcript.pdf
 
+Browse the [published examples](https://jlevy.github.io/deep-transcribe/), including the
+interactive HTML transcript.
+
 A URL is enough to start:
 
 ```shell
