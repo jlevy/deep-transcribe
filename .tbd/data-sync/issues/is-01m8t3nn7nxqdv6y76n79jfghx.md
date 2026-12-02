@@ -3,9 +3,9 @@ type: is
 id: is-01m8t3nn7nxqdv6y76n79jfghx
 title: Review Deep Transcribe usability and validate the SNL demo end to end
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 8
+version: 9
 delegate: claude-code@spud10.local
 labels: []
 dependencies: []
@@ -18,7 +18,12 @@ child_order_hints:
   - is-01m8t73dj1fsw4c9465t2hspsc
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-02T00:50:00.560Z
-updated_at: 2026-12-02T01:49:57.183Z
+updated_at: 2026-12-02T02:13:04.713Z
 started_at: 2026-12-02T00:51:17.539Z
+closed_at: 2026-12-02T02:13:04.707Z
+close_reason: "End-to-end SNL run, model and onboarding updates, and refreshed PDF and README merged in PR #23"
+resolution: null
+duplicate_of: null
 ---
