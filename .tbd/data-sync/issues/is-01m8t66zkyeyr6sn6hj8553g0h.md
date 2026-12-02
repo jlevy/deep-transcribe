@@ -3,9 +3,9 @@ type: is
 id: is-01m8t66zkyeyr6sn6hj8553g0h
 title: Upgrade tbd integrations to 0.12.1 and record default project policies
 kind: task
-status: in_progress
+status: closed
 priority: 2
-version: 12
+version: 13
 delegate: codex@spud10.local
 labels: []
 dependencies: []
@@ -22,7 +22,12 @@ child_order_hints:
   - is-01m8t7es5cr89045rc33vc4rj0
 hold: null
 hold_until: null
+review: null
 created_at: 2026-12-02T01:34:25.403Z
-updated_at: 2026-12-02T01:56:09.515Z
+updated_at: 2026-12-02T01:59:26.422Z
 started_at: 2026-12-02T01:35:11.662Z
+closed_at: 2026-12-02T01:59:26.420Z
+close_reason: "Merged PR #22 after pinned Astra reviews, offline hook verification, and green CI. The two later advisory cases remain open on their own beads."
+resolution: null
+duplicate_of: null
 ---
