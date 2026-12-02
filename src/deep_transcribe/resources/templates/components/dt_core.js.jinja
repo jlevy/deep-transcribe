@@ -505,17 +505,19 @@
      A document-level capture handler runs before the popover's per-anchor
      capture listener, so stopping propagation here lets the plain link win.
      One line at the top of the page says so, since the switch is otherwise
-     silent. */
+     silent, but only on a page that has a video link for it to be about. */
   const FILE_NOTICE =
     "Opened from a file: video links open on YouTube. Run deep-transcribe with --open to play them in this page.";
 
   function enableFileProtocolFallback() {
     const isYouTubeLink = (href) =>
       /(^https?:\/\/)?(www\.)?(youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)/.test(href);
+    let videoLinks = 0;
     document.querySelectorAll("a[href]").forEach((a) => {
       if (isYouTubeLink(a.getAttribute("href") || "")) {
         a.target = "_blank";
         a.rel = "noopener";
+        videoLinks += 1;
       }
     });
     document.addEventListener(
@@ -527,7 +529,7 @@
       { capture: true }
     );
     const column = document.querySelector(".long-text");
-    if (column) {
+    if (column && videoLinks > 0) {
       const notice = document.createElement("div");
       notice.className = "dt-ui dt-file-notice";
       notice.setAttribute("role", "note");

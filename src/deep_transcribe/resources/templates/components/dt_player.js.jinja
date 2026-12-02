@@ -29,6 +29,7 @@
   let header = null;
   let grip = null;
   let geom = null; // the reader's box {x, y, w, h} in CSS px, or null for kash's placement
+  let cancelGesture = null; // ends the gesture in progress without keeping it, if any
   const movable = window.matchMedia(MOVABLE_QUERY);
 
   function canMove() {
@@ -145,11 +146,18 @@
   /* One pointer gesture on the title bar (move) or the grip (resize). The
      cross-origin player would swallow the pointer the moment it crossed the
      video, so .dt-player-busy takes the iframe out of hit testing until the
-     gesture ends. Shift while resizing frees the 16:9 ratio. */
+     gesture ends. Shift while resizing frees the 16:9 ratio.
+
+     Releasing the pointer keeps the new box. A gesture the browser takes away
+     (pointercancel), or one the player closes under (Esc while dragging), puts
+     the box back as it was and saves nothing: once the popover is hidden its
+     measurements are zero, so a box computed from them would be wrong. */
   function startGesture(event, kind) {
     if (event.button !== 0 || !canMove()) return;
     if (kind === "move" && event.target.closest("button, a, .yt-controls")) return;
     event.preventDefault();
+    if (cancelGesture) cancelGesture();
+    const before = geom;
     const start = currentBox();
     const originX = event.clientX;
     const originY = event.clientY;
@@ -172,22 +180,31 @@
       }
       apply(geom);
     };
-    // pointerup normally; pointercancel or a lost capture when the browser takes
-    // the pointer away. Any of them ends the gesture once.
-    const onEnd = (ev) => {
+    // pointerup or a lost capture keeps the box; pointercancel, or the player
+    // closing, restores it. Whichever comes first ends the gesture, once.
+    const finish = (keep) => {
+      cancelGesture = null;
       target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onEnd);
-      target.removeEventListener("pointercancel", onEnd);
-      target.removeEventListener("lostpointercapture", onEnd);
-      if (target.hasPointerCapture(ev.pointerId)) target.releasePointerCapture(ev.pointerId);
+      target.removeEventListener("pointerup", onUp);
+      target.removeEventListener("pointercancel", onCancel);
+      target.removeEventListener("lostpointercapture", onUp);
+      if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
       pop.classList.remove("dt-player-busy");
       document.body.classList.remove("dt-player-busy");
-      saveGeom();
+      if (keep) {
+        saveGeom();
+      } else {
+        geom = before;
+        apply(geom);
+      }
     };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+    cancelGesture = onCancel;
     target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onEnd);
-    target.addEventListener("pointercancel", onEnd);
-    target.addEventListener("lostpointercapture", onEnd);
+    target.addEventListener("pointerup", onUp);
+    target.addEventListener("pointercancel", onCancel);
+    target.addEventListener("lostpointercapture", onUp);
   }
 
   function onHeaderKey(event) {
@@ -261,11 +278,13 @@
     if (geom) apply(geom);
     // kash opens the player by adding .open; fit the remembered box before it
     // paints. Only the closed-to-open change counts, so the class changes apply()
-    // makes cannot feed back into another refit.
+    // makes cannot feed back into another refit. Closing it (Esc, or the close
+    // button) mid-gesture abandons the gesture.
     let wasOpen = pop.classList.contains("open");
     new MutationObserver(() => {
       const isOpen = pop.classList.contains("open");
       if (isOpen && !wasOpen) refit();
+      if (!isOpen && cancelGesture) cancelGesture();
       wasOpen = isOpen;
     }).observe(pop, { attributes: true, attributeFilter: ["class"] });
     window.addEventListener("resize", refit, { passive: true });

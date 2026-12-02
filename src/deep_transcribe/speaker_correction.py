@@ -125,11 +125,15 @@ def _roster_lookup(roster: list[str]) -> dict[str, str]:
     alone ("Government Representative") when the roster entry also names the
     performer ("Government Representative (Beck Bennett)"), so the role without
     its trailing parenthetical is accepted too, but only when it names exactly
-    one roster entry.
+    one roster entry. A label repeated in the roster is one entry, so the
+    repeat does not make its own short form look ambiguous.
     """
-    lookup = {_label_key(label): label for label in roster}
-    short_forms: dict[str, list[str]] = {}
+    labels_by_key: dict[str, str] = {}
     for label in roster:
+        labels_by_key.setdefault(_label_key(label), label)
+    lookup = dict(labels_by_key)
+    short_forms: dict[str, list[str]] = {}
+    for label in labels_by_key.values():
         short = _TRAILING_PARENTHETICAL.sub("", label)
         if short != label and short.strip():
             short_forms.setdefault(_label_key(short), []).append(label)
@@ -867,6 +871,19 @@ def test_roster_lookup_accepts_a_role_without_its_performer() -> None:
     assert lookup[_label_key("Room 904 Guest (Leslie Jones)")] == roster[3]
     # Two guests share the role, so the bare role stays ambiguous and unaccepted.
     assert _label_key("Room 904 Guest") not in lookup
+
+
+def test_a_repeated_roster_label_keeps_its_short_form() -> None:
+    roster = [
+        "Government Representative (Beck Bennett)",
+        "Mr. Adams (Mikey Day)",
+        "Government Representative (Beck Bennett)",
+        "government representative (beck bennett)",
+    ]
+    lookup = _roster_lookup(roster)
+    assert lookup[_label_key("Government Representative")] == roster[0]
+    assert lookup[_label_key("Mr. Adams")] == roster[1]
+    assert lookup[_label_key(roster[3])] == roster[0]
 
 
 def test_parse_assignments_resolves_a_short_role_label() -> None:

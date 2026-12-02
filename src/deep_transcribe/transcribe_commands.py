@@ -1125,7 +1125,7 @@ def inject_page_elements(html: str, elements: list[str] | None) -> str:
     return inject_page_config(html, elements=elements)
 
 
-_YOUTUBE_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
 
 
@@ -1153,7 +1153,7 @@ def youtube_watch_url(url: str | None) -> str | None:
             video_id = parse_qs(parsed.query).get("v", [""])[0]
         elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live"):
             video_id = parts[1]
-    if not video_id or not _YOUTUBE_VIDEO_ID.match(video_id):
+    if not video_id or not _YOUTUBE_VIDEO_ID.fullmatch(video_id):
         return None
     return f"https://www.youtube.com/watch?v={video_id}"
 
