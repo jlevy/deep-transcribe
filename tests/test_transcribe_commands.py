@@ -1693,6 +1693,13 @@ def test_the_page_lets_the_reader_move_and_resize_the_player(tmp_path: Path) -> 
     assert "const MIN_WIDTH = 280;" in html
     assert "grip.className = `dt-player-grip dt-player-grip-${side} dt-ui`;" in html
     assert 'grips = ["left", "right"].map((side) => {' in html
+    # The left grip holds the right edge, mirrors the keys, and keeps grips on screen.
+    assert 'if (side === "left") box = clamp({ ...box, x: start.x + start.w - box.w });' in html
+    assert 'const dw = (side === "left" ? -d.x : d.x) + d.y;' in html
+    assert "return keepGripsOnScreen(box);" in html
+    assert ".dt-player-grip-left {\n    left: 0;" in html
+    assert "width: calc(var(--toc-width) * 1.75);" in html
+    assert "top: calc(6rem + var(--toc-width) * 1.25);" in html
     assert 'header.addEventListener("pointerdown", (e) => startGesture(e, "move"));' in html
     assert 'grip.addEventListener("pointerdown", (e) => startGesture(e, "resize", side));' in html
     assert 'header.addEventListener("dblclick"' in html

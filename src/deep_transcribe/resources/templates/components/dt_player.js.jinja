@@ -95,8 +95,10 @@
     return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
   }
 
+  /* The box as shown: a remembered box is clamped to this window, so a gesture
+     starts from what the reader sees rather than from an oversize saved box. */
   function currentBox() {
-    if (geom) return geom;
+    if (geom) return clamp(geom);
     const r = pop.getBoundingClientRect();
     return { x: r.left, y: r.top, w: r.width, h: r.height };
   }
@@ -120,7 +122,7 @@
      without forgetting the size the reader chose. */
   function refit() {
     if (!geom || !movable.matches || !pop.classList.contains("open")) return;
-    apply(clamp(geom));
+    apply(keepGripsOnScreen(clamp(geom)));
   }
 
   function reset() {
@@ -145,11 +147,22 @@
     }
   }
 
-  /* A resized box, clamped, with the edge opposite the grip held in place. */
-  function resized(start, size, side) {
-    const box = clamp({ ...start, ...size });
-    if (side !== "left") return box;
-    return clamp({ ...box, x: start.x + start.w - box.w });
+  /* Lift a box whose lower edge, and so its grips, would fall below the window. */
+  function keepGripsOnScreen(box) {
+    const bottom = window.innerHeight - MARGIN;
+    if (box.y + box.h <= bottom) return box;
+    return { ...box, y: Math.round(Math.max(0, bottom - box.h)) };
+  }
+
+  /* A resized box, clamped, with the edge opposite the grip held in place. The
+     left grip cannot grow the box past the window's left edge, so its right edge
+     stays put. A null height keeps the video at 16:9. */
+  function resized(start, width, height, side) {
+    const w = side === "left" ? Math.min(width, start.x + start.w) : width;
+    const size = height === null ? sizeForWidth(w) : { w, h: height };
+    let box = clamp({ ...start, ...size });
+    if (side === "left") box = clamp({ ...box, x: start.x + start.w - box.w });
+    return keepGripsOnScreen(box);
   }
 
   /* One pointer gesture on the title bar (move) or a grip (resize). The
@@ -182,11 +195,11 @@
       if (kind === "move") {
         geom = clamp({ ...start, x: start.x + dx, y: start.y + dy });
       } else if (ev.shiftKey) {
-        geom = resized(start, { w: start.w + dx, h: start.h + dy }, side);
+        geom = resized(start, start.w + dx, start.h + dy, side);
       } else {
         // The corner follows whichever direction the pointer went further.
         const dw = Math.abs(dx) >= Math.abs(dy / VIDEO_RATIO) ? dx : dy / VIDEO_RATIO;
-        geom = resized(start, sizeForWidth(start.w + dw), side);
+        geom = resized(start, start.w + dw, null, side);
       }
       apply(geom);
     };
@@ -241,7 +254,7 @@
     // Down, and the arrow pointing away from the player, grow it at 16:9.
     const start = currentBox();
     const dw = (side === "left" ? -d.x : d.x) + d.y;
-    geom = resized(start, sizeForWidth(start.w + dw), side);
+    geom = resized(start, start.w + dw, null, side);
     apply(geom);
     saveGeom();
   }
