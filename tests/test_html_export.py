@@ -302,6 +302,23 @@ def test_a_reference_that_does_not_resolve_after_export_is_an_error(tmp_path: Pa
         export_html(source, tmp_path / "page.html")
 
 
+@pytest.mark.parametrize("href", ["www.example.com/x", "/about", "notes.html"])
+def test_a_broken_link_outside_the_assets_only_warns(
+    tmp_path: Path, href: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    source = _workspace_export(tmp_path / "ws" / "exports", {"frame_0000.jpg": b"zero"})
+    source.write_text(
+        source.read_text(encoding="utf-8").replace("</body>", f'<a href="{href}">x</a></body>'),
+        encoding="utf-8",
+    )
+
+    destination = export_html(source, tmp_path / "page.html")
+
+    assert (tmp_path / "page.assets" / "frame_0000.jpg").read_bytes() == b"zero"
+    assert destination.exists()
+    assert "relative links" in caplog.text and "do not resolve" in caplog.text
+
+
 @pytest.mark.parametrize("umask", [0o022, 0o027, 0o002])
 def test_the_assets_folder_gets_the_umask_permissions(tmp_path: Path, umask: int) -> None:
     source = _workspace_export(tmp_path / "ws" / "exports", {"frame_0000.jpg": b"zero"})

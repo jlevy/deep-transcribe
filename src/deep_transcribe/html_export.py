@@ -165,11 +165,24 @@ def export_html(html: Path, destination: Path) -> Path:
     with atomic_output_file(destination, tmp_suffix=destination.suffix) as staged_page:
         staged_page.write_text(text, encoding="utf-8")
 
+    # A broken reference into an assets folder is an export bug, so it fails the export.
+    # Any other relative link (a model-written `www.example.com` or `/about`) was broken
+    # in the source page too, so it only earns a warning.
     missing = unresolved_references(destination)
-    if missing:
+    broken_assets = [
+        ref for ref in missing if ref.startswith(f"{new_prefix}/") or _ASSET_URL.match(ref)
+    ]
+    if broken_assets:
         raise HtmlExportError(
-            f"{len(missing)} relative references in {destination} do not resolve: "
-            + ", ".join(missing[:5])
+            f"{len(broken_assets)} asset references in {destination} do not resolve: "
+            + ", ".join(broken_assets[:5])
+        )
+    if missing:
+        log.warning(
+            "%s relative links in %s do not resolve: %s",
+            len(missing),
+            destination,
+            ", ".join(missing[:5]),
         )
     log.info("Wrote %s with %s assets in %s", destination, len(copied), target_assets)
     return destination
