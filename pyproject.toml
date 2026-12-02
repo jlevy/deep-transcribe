@@ -54,6 +54,8 @@ dependencies = [
     "brotlicffi>=1.2.1.0; implementation_name != 'cpython'", # GHSA-9v8h-qqgm-4m35
     "certifi>=2026.10.18", # GHSA-6q48-6c7w-9gw2
     "pyjwt>=2.14.0", # GHSA-ffc3-869f-jxw9
+    "opentelemetry-api>=1.45.2", # GHSA-mf5v-w3w3-f6cg
+    "soupsieve>=4.0", # GHSA-mmhr-3c5m-f64f
     # Direct metadata parsing and sidematter persistence imports:
     "frontmatter-format>=0.4.0,<0.5",
     "sidematter-format>=0.1.0,<0.2",
@@ -69,8 +71,9 @@ dependencies = [
     # Take it as an extra rather than pinning yt-dlp-ejs ourselves: the two are
     # version-coupled (yt-dlp pins an exact ejs), so this keeps the pairing correct
     # across upgrades. The runtime that executes it comes from the `youtube` extra below.
-    "yt-dlp[default]>=2026.8.19",
+    "yt-dlp[default]>=2026.11.23",
     "strif>=3.1,<4",
+    "filelock>=4.2.4,<5",
 ]
 
 
@@ -185,9 +188,9 @@ tminify = "2099-12-31T00:00:00Z"
 # yt-dlp tracks YouTube's extractor changes and breaks in the field within weeks of a
 # site change, so a 14-day cool-off costs more than it buys here. Kept as short-lived
 # and deliberate: bump to just past the newest stable release, never to a date in the
-# future, and never onto a `.devN` nightly. Reviewed 2026-11-25: 2026.10.26
-# meets the 14-day cool-off. 2026.11.23 is still inside it.
-yt-dlp = "2026-10-27T00:00:00Z"
+# future, and never onto a `.devN` nightly. Reviewed 2026-12-01: 2026.11.23
+# fixes the YouTube JavaScript challenge failure reproduced on the SNL demo.
+yt-dlp = "2026-11-24T00:00:00Z"
 
 [tool.ruff]
 # Set as desired, typically 88 (black standard) or 100 (wide).

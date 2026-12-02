@@ -17,13 +17,27 @@ If Deep Transcribe is not installed, use the simple `uvx "deep-transcribe[youtub
 form in the current README. Automated agent workflows should follow the discovery and
 version-matching guidance in the installed skill.
 
-Deep Transcribe requires `ffmpeg`, `DEEPGRAM_API_KEY`, and the key for the selected LLM
-profile: `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`. It reads `.env` and `.env.local` files
-from the working-directory hierarchy and the user’s home directory.
-Verify that key names exist without printing their values.
+Install `ffmpeg` and confirm it is on `PATH` with `ffmpeg -version`. The tool reads API
+keys from the process environment or private `.env` and `.env.local` files in the
+working-directory hierarchy and the user’s home directory.
+
+- `--basic` needs only `DEEPGRAM_API_KEY`.
+  [Deepgram key setup](https://developers.deepgram.com/docs/create-additional-api-keys)
+- Formatting and analysis also need the key for the selected profile. Use
+  `ANTHROPIC_API_KEY` for the default or `OPENAI_API_KEY` for `--models openai`.
+  [Anthropic API keys](https://console.anthropic.com/settings/keys) and
+  [OpenAI API keys](https://platform.openai.com/api-keys)
+- `--export-only` uses cached results and needs no provider keys.
+
+A missing-key error lists variable names. Keep key values private.
 
 For YouTube sources, use the `youtube` extra, which supplies the Deno runtime yt-dlp
 needs to solve current media challenges.
+
+For a quick setup check, run a short local audio file with `--basic --json`. Then run
+the same input and workspace with `--annotated --json` to exercise the LLM provider
+against the cached transcript. Add `--models openai` to the annotated run if that is
+the API key you have.
 
 ## Run a Transcription
 
@@ -156,6 +170,8 @@ evidence came from you and which was fetched from the source service.
 It may state only what one of those supports.
 `--web-search` additionally lets it corroborate facts it finds; it is off by default
 because search can mislead.
+Use the Anthropic profile for `--web-search`: the current OpenAI integration rejects
+optional search requests. The OpenAI profile supports runs without `--web-search`.
 Local files have no metadata to fetch and nothing to corroborate, so context is the only
 evidence there.
 
@@ -449,6 +465,10 @@ the output under a `url` key before the serving begins.
 
 ### Export a Print PDF
 
+In print, timestamped frames sit to the right of the dialogue. Each frame has a small
+time label in the lower-right corner. The transcript can begin on the same page as the
+outline when there is room for its heading and opening text.
+
 Chrome or Chromium prints the same HTML and stylesheet used by the browser’s print dialog.
 The PDF keeps the timeline, speaker table, full chapter outline, timestamps, and inline
 frames. It uses a light background and numbered pages. Print styles hide interactive controls.
@@ -492,7 +512,20 @@ deep-transcribe --models openai --workspace ./output
 ```
 
 New workspaces use the Anthropic profile by default.
-`deep-transcribe --models` prints the exact current models and the active profile.
+`deep-transcribe --models --workspace ./output` prints the built-in role mappings and
+the selected profile for that workspace. The careful model corrects speaker turns,
+the structured model infers a roster, the fast model formats text, and the standard
+model writes summaries and descriptions.
+
+Deepgram handles speech-to-text for either profile. Nova-3 is the default for
+prerecorded audio, and `diarize_model=latest` tracks Deepgram’s current batch diarizer.
+[Deepgram speech models](https://developers.deepgram.com/docs/models-languages-overview)
+and [speaker diarization](https://developers.deepgram.com/docs/diarization)
+
+Saved model mappings persist across upgrades. An older mapping can appear as
+`custom` when it differs from the current built-in profile. Select the provider
+again to adopt its current mapping, and use `--rerun-processing` with the same source
+and workspace to apply it to existing results while reusing speech-to-text.
 
 ## Install the Agent Skill
 

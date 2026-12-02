@@ -35,7 +35,7 @@ captures in just over four minutes.
 
 | Source Video | Formatted Transcript |
 | :---: | :---: |
-| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Formatted Hotel Check In transcript title, synopsis, and outline](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
+| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Hotel Check In transcript page with timestamped frames beside the dialogue](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
 | [Watch the video][example-video] | [View the PDF][example-pdf] |
 
 [example-video]: https://www.youtube.com/watch?v=kq9Q9-U0vrc
@@ -158,19 +158,17 @@ key under **Settings → API Keys → Create a New API Key** and copy the secret
 [Creating API Keys](https://developers.deepgram.com/docs/create-additional-api-keys) has
 the full walkthrough.
 
-New accounts start with $200 of credit, no credit card, and no expiration.
-Pre-recorded Nova-3 is $0.0043 per minute pay as you go, with speaker diarization
-included at no extra charge, so that credit covers more than 700 hours of audio.
-See [Deepgram pricing](https://deepgram.com/pricing) for current rates.
+See [Deepgram pricing](https://deepgram.com/pricing) for current credit and batch rates.
 
-Add one LLM provider key for the formatting and analysis stages:
+Start with `DEEPGRAM_API_KEY` for a `--basic` transcription. Formatting and analysis
+also need one LLM provider key.
 
-- `DEEPGRAM_API_KEY` for speech-to-text and diarization (required)
 - `ANTHROPIC_API_KEY` for Anthropic models (the default)
-- `OPENAI_API_KEY` for OpenAI models
+- `OPENAI_API_KEY` for `--models openai`
 
 Set them in the process environment, a `.env` or `.env.local` file in the current
 directory or one of its parents, or `~/.env.local`. Do not commit API keys.
+[Setup and first-run checks](docs/installation.md)
 
 Then run it without installing anything:
 

@@ -46,10 +46,10 @@ HTML_TAG_PATTERN = re.compile(r"<[^>]+>")
 ROSTER_INFERENCE_PROMPT = StringTemplate(
     """
     Decide whether the evidence below establishes the complete set of people or character
-    roles who actually speak in the recording. Examples of possible speakers, or a list you
-    cannot tell is complete, are not a roster. A cast or credits list counts only when you
-    can match its members to the speaking turns in the transcript below, since such lists
-    routinely include people who never speak.
+    roles who actually speak in the recording. An explicit complete list of speaking
+    roles in user context is sufficient. Preserve any distinct labels the user requests.
+    Treat examples, partial lists, and general cast credits as incomplete. Use published
+    metadata on its own only when it explicitly identifies the full set of speakers.
 
     Each block below says where it came from. Use only that evidence{search_clause}. Do not
     add any other facts. Name a performer only where the evidence ties that performer to
@@ -732,6 +732,8 @@ def test_infer_speaker_roster_structures_complete_prose_context() -> None:
     )
     assert "There are three speaking roles" in prompt
     assert "Written by the user of this tool." in prompt
+    assert "roles in user context is sufficient." in prompt
+    assert "transcript below" not in prompt
     assert "Do not\n    add any other facts." in prompt
     assert "web search" not in prompt
     assert completion.call_args.kwargs["enable_web_search"] is False

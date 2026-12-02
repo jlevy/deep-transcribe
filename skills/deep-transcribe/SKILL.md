@@ -16,7 +16,7 @@ The installed CLI is the source of truth.
 In a Deep Transcribe source checkout, prefer the repository environment:
 
 ```shell
-uv run deep-transcribe --docs
+uv run --locked --extra youtube deep-transcribe --docs
 ```
 
 This prevents an unrelated or older executable on `PATH` from overriding the checkout.
@@ -31,8 +31,8 @@ runner:
 
 ```shell
 uvx \
-    --exclude-newer-package yt-dlp=2026-10-27T00:00:00Z \
-    --from "deep-transcribe[youtube]==0.2.0" \
+    --exclude-newer-package yt-dlp=2026-11-24T00:00:00Z \
+    --from "deep-transcribe[youtube]==0.3.0" \
     deep-transcribe --docs
 ```
 
@@ -56,11 +56,19 @@ the project root by running `deep-transcribe --install-skill` with the chosen pr
 
 ## Execute Safely
 
-Confirm `ffmpeg`, `DEEPGRAM_API_KEY`, and the key for the selected LLM profile are
-available. Verify key names without printing values.
-The `youtube` extra supplies the Deno runtime yt-dlp needs for YouTube sources, so no
-system JavaScript runtime is required.
-Do not change a workspace’s saved model profile unless the user requests it.
+Check that `ffmpeg` is on `PATH`. Set `DEEPGRAM_API_KEY` for a new transcription.
+`--basic` needs only that key. Formatting and analysis also need the selected profile’s
+key, `ANTHROPIC_API_KEY` by default or `OPENAI_API_KEY` with `--models openai`.
+The CLI loads keys from the environment or a private `.env.local` file. It reports
+missing key names with `--json`. Keep values out of chat, logs, and version control.
+The `youtube` extra supplies the Deno runtime yt-dlp needs for YouTube sources.
+
+Use `--models --workspace PATH` to inspect the target workspace. For a new workflow with
+only an OpenAI key, add `--models openai` to the first formatted or annotated run. This
+saves the selection for that workspace. Preserve saved models on an existing workspace
+unless the user requests a change.
+Use the Anthropic profile for `--web-search`; the current OpenAI integration rejects
+optional search requests.
 
 Choose the least expensive preset that meets the request and use `--json` when artifact
 paths will be consumed programmatically.

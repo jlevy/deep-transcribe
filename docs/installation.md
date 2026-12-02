@@ -1,8 +1,8 @@
-## Installing uv and Python
+## Install the Prerequisites
 
-This project is set up to use [**uv**](https://docs.astral.sh/uv/), the new package
-manager for Python. `uv` replaces traditional use of `pyenv`, `pipx`, `poetry`, `pip`,
-etc. This is a quick cheat sheet on that:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[ffmpeg](https://ffmpeg.org/download.html), then confirm both are on `PATH`.
+Deep Transcribe currently uses Python 3.13. uv can install it on the first run.
 
 On macOS or Linux, if you don’t have `uv` installed, a quick way to install it:
 
@@ -20,27 +20,36 @@ brew install uv
 See [uv’s docs](https://docs.astral.sh/uv/getting-started/installation/) for more
 installation methods and platforms.
 
-Now you can use uv to install a current Python environment:
-
 ```shell
-uv python install 3.13 # Or pick another version.
+uv --version
+ffmpeg -version
 ```
 
 ## Environment Setup
 
-Set `DEEPGRAM_API_KEY` and one LLM provider key in the process environment, a `.env` or
-`.env.local` file in the current directory or one of its parents, or `~/.env.local`. Use
-`ANTHROPIC_API_KEY` for the default profile or `OPENAI_API_KEY` for the OpenAI profile.
-Do not commit the file.
+Set keys in the process environment, a private `.env.local` or `.env` file in the
+working directory or a parent, or `~/.env.local`. A source checkout includes
+[`.env.template`](../.env.template). Keep secrets out of logs and version control.
 
-Create the Deepgram key in the [Deepgram Console](https://console.deepgram.com/signup)
-under **Settings → API Keys**.
-New accounts start with $200 of credit and no credit card is required.
-See [Creating API Keys](https://developers.deepgram.com/docs/create-additional-api-keys)
-and [Deepgram pricing](https://deepgram.com/pricing).
+Create a fresh key file with owner-only permissions before entering keys:
 
-Run `deep-transcribe --models` for the current model mappings and
-`deep-transcribe --help` for workspace configuration.
+```shell
+(umask 077; touch .env.local)
+chmod 600 .env.local
+```
+
+The `chmod` also protects an existing file. In a source checkout, copy `.env.template`
+to a new `.env.local` under the same `umask 077`, then enter your keys.
+
+- `DEEPGRAM_API_KEY` serves every new transcription, including `--basic`.
+  [Deepgram key setup](https://developers.deepgram.com/docs/create-additional-api-keys)
+- `ANTHROPIC_API_KEY` enables formatting and analysis with the default profile.
+  [Anthropic API keys](https://console.anthropic.com/settings/keys)
+- `OPENAI_API_KEY` enables formatting and analysis with `--models openai`.
+  [OpenAI API keys](https://platform.openai.com/api-keys)
+
+Choose one LLM provider for a workspace. Use the provider’s API account with billing
+and model access enabled.
 
 ## Install the CLI or Agent Skill
 
@@ -53,7 +62,9 @@ uvx "deep-transcribe[youtube]" --help
 The `youtube` extra supplies the Deno runtime yt-dlp needs for YouTube sources.
 Plain `uvx deep-transcribe` is enough for local audio and video files.
 
-Users who enforce their own uv supply-chain policy can apply it to this command.
+For an agent with the discovery skill, follow its exact pinned runner. In a source
+checkout, use `uv run --locked --extra youtube deep-transcribe` so the runner uses the
+checkout and keeps the YouTube dependencies installed.
 
 For repeated use, install the CLI and let it materialize its own agent skill from the
 project where the skill should be available:
@@ -65,6 +76,20 @@ deep-transcribe --install-skill
 
 The default skill install targets portable agents, Claude Code, and `AGENTS.md`. Run
 `deep-transcribe --docs` for target-selection and explicit global-install examples.
+
+## Verify Your First Run
+
+Use a short local audio file and a workspace you can reuse for the second command.
+
+```shell
+deep-transcribe --basic --json --workspace ./transcriptions ./sample.mp3
+deep-transcribe --annotated --json --workspace ./transcriptions ./sample.mp3
+```
+
+For an OpenAI workspace, add `--models openai` to the second command. The second run
+reuses speech-to-text and tests your LLM key. A successful JSON result includes the
+transcript and HTML paths. If a key is missing, the CLI reports its variable name.
+Continue with the same workspace and source when refining the result.
 
 <!-- This document follows common-doc-guidelines.md.
 See github.com/jlevy/practical-prose and review guidelines before editing.
