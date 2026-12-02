@@ -1479,6 +1479,9 @@ def test_setting_aside_a_stage_this_run_never_reached_says_so(
         ("https://www.youtube.com/shorts/abcdefghijk", "abcdefghijk"),
         ("https://www.youtube.com/embed/abcdefghijk?start=95", "abcdefghijk"),
         ("https://www.youtube.com/live/abcdefghijk", "abcdefghijk"),
+        # `$` would match before a trailing newline, which the query decodes to.
+        ("https://www.youtube.com/watch?v=abcdefghijk%0A", None),
+        ("https://www.youtube.com/shorts/abcdefghijk%0a", None),
         ("https://www.youtube.com/@SaturdayNightLive", None),
         ("https://www.youtube.com/playlist?list=PL123", None),
         ("https://example.com/watch?v=abcdefghijk", None),
@@ -1573,6 +1576,46 @@ def test_the_thumbnail_link_survives_minification(tmp_path: Path) -> None:
     assert re.search(r'href="?https://www\.youtube\.com/watch\?v=abcdefghijk[" >]', link[0])
 
 
+def test_the_page_carries_no_workspace_store_path(tmp_path: Path) -> None:
+    """
+    kash marks each timestamp citation with the workspace path of its source resource.
+    Nothing in the page reads it, and a shared page should not carry a path from inside
+    the workspace, so the export drops it and keeps the timestamp.
+    """
+    from kash.exec import kash_runtime
+    from kash.media_base.timestamp_citations import format_timestamp_citation
+    from kash.model import Format
+    from kash.utils.common.url import Url
+    from kash.workspaces import current_ws
+
+    # Without a media URL kash leaves the time unlinked; the span is otherwise the same.
+    citation = format_timestamp_citation(None, "resources/watch_1.resource.yml", 1.84)
+    assert 'data-src="resources/watch_1.resource.yml"' in citation
+    with kash_runtime(tmp_path / "workspace"):
+        ws = current_ws()
+        item = Item(
+            type=ItemType.doc,
+            format=Format.md_html,
+            title=PAGE_TITLE,
+            url=Url("https://www.youtube.com/watch?v=abcdefghijk"),
+            body=f"<p>Welcome to the hotel.{citation}</p>",
+        )
+        ws.save(item)
+        for minify in (False, True):
+            _, html_path = transcribe_commands.format_results(
+                item, ws.base_dir, no_minify=not minify
+            )
+            html = html_path.read_text()
+            assert "data-src" not in html
+            assert re.search(r'data-timestamp="?1\.84', html)
+
+    # And nothing in the page's own scripts would miss it.
+    components = Path(transcribe_commands.__file__).parent / "resources" / "templates"
+    for script in components.rglob("*.jinja"):
+        text = script.read_text(encoding="utf-8")
+        assert "data-src" not in text and "dataset.src" not in text, script
+
+
 def test_a_non_youtube_thumbnail_stays_a_plain_image(tmp_path: Path) -> None:
     html = _render_page(
         tmp_path / "workspace",
@@ -1604,6 +1647,8 @@ def test_a_page_off_http_says_why_video_links_leave(tmp_path: Path) -> None:
         'Run deep-transcribe with --open to play them in this page."'
     ) in html
     assert 'notice.className = "dt-ui dt-file-notice";' in html
+    # The notice is about video links, so a page without one does not show it.
+    assert "if (column && videoLinks > 0) {" in html
     assert "if (!/^https?:$/.test(window.location.protocol)) enableFileProtocolFallback();" in html
     assert 'window.location.protocol === "file:") enableFileProtocolFallback' not in html
     assert 'frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin")' in html
@@ -1650,8 +1695,16 @@ def test_the_page_lets_the_reader_move_and_resize_the_player(tmp_path: Path) -> 
     assert 'header.addEventListener("pointerdown", (e) => startGesture(e, "move"));' in html
     assert 'grip.addEventListener("pointerdown", (e) => startGesture(e, "resize"));' in html
     assert 'header.addEventListener("dblclick"' in html
-    for listener in ("pointerup", "pointercancel", "lostpointercapture"):
-        assert f'target.addEventListener("{listener}", onEnd);' in html
+    # Releasing keeps the box; a cancelled gesture, or the player closing under one
+    # (Esc mid-drag hides it and zeroes its measurements), restores it unsaved.
+    for listener, handler in (
+        ("pointerup", "onUp"),
+        ("lostpointercapture", "onUp"),
+        ("pointercancel", "onCancel"),
+    ):
+        assert f'target.addEventListener("{listener}", {handler});' in html
+    assert "const onCancel = () => finish(false);" in html
+    assert "if (!isOpen && cancelGesture) cancelGesture();" in html
 
     css = html[html.index("/* ---- Video player: move and resize ----") :]
     media = "@media (min-width: 1200px) and (pointer: fine) {"

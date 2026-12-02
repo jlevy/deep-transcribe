@@ -1125,7 +1125,7 @@ def inject_page_elements(html: str, elements: list[str] | None) -> str:
     return inject_page_config(html, elements=elements)
 
 
-_YOUTUBE_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
 
 
@@ -1153,7 +1153,7 @@ def youtube_watch_url(url: str | None) -> str | None:
             video_id = parse_qs(parsed.query).get("v", [""])[0]
         elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live"):
             video_id = parts[1]
-    if not video_id or not _YOUTUBE_VIDEO_ID.match(video_id):
+    if not video_id or not _YOUTUBE_VIDEO_ID.fullmatch(video_id):
         return None
     return f"https://www.youtube.com/watch?v={video_id}"
 
@@ -1192,6 +1192,22 @@ def link_source_thumbnail(html: str, source_url: str | None, title: str) -> str:
         )
 
     return _THUMBNAIL_IMG.sub(wrap, html, count=1)
+
+
+# A citation span's start tag, as kash's `format_timestamp_citation` writes it.
+_CITATION_TAG = re.compile(r'<span\b[^>]*\bclass="[^"]*\bcitation\b[^"]*"[^>]*>')
+_DATA_SRC_ATTR = re.compile(r'\s+data-src="[^"]*"')
+
+
+def drop_citation_sources(html: str) -> str:
+    """
+    Remove the `data-src` kash puts on every timestamp citation.
+
+    It names the workspace's own store path for the source (`resources/watch_1.resource.yml`),
+    which means nothing outside the workspace and nothing in the page reads, so a page that
+    is shared should not carry it. The `data-timestamp` beside it is what the page uses.
+    """
+    return _CITATION_TAG.sub(lambda tag: _DATA_SRC_ATTR.sub("", tag[0]), html)
 
 
 # Matches a sidematter assets directory prefix in an image path, e.g.
@@ -1438,6 +1454,7 @@ def format_results(
     body = link_source_thumbnail(
         body, result_item.url, result_item.title or result_item.pick_title()
     )
+    body = drop_citation_sources(body)
     raw_html_item.body = inject_page_config(body, elements, grouping)
     current_ws().save(raw_html_item)
 
