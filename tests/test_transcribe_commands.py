@@ -1628,3 +1628,41 @@ def test_the_page_prints_speaker_names_in_their_speaker_color(tmp_path: Path) ->
     assert "color: var(--dt-c) !important" in rule[1]
     assert "print-color-adjust: exact" in rule[1]
     assert "--dt-name-size: 0.9em" in html
+
+
+def test_the_page_lets_the_reader_move_and_resize_the_player(tmp_path: Path) -> None:
+    """
+    The player module ships in the page and its rules override kash's !important
+    placement only on the desktop layout and never while maximized; the iframe leaves
+    hit testing during a gesture so the cross-origin player cannot swallow the pointer.
+    """
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://www.youtube.com/watch?v=abcdefghijk",
+        "https://img.youtube.com/vi/abcdefghijk/sddefault.jpg",
+        minify=False,
+    )
+
+    assert 'const STORE_KEY = "dt:player-geom";' in html
+    assert 'const MOVABLE_QUERY = "(min-width: 1200px) and (pointer: fine)";' in html
+    assert "const MIN_WIDTH = 280;" in html
+    assert 'grip.className = "dt-player-grip dt-ui";' in html
+    assert 'header.addEventListener("pointerdown", (e) => startGesture(e, "move"));' in html
+    assert 'grip.addEventListener("pointerdown", (e) => startGesture(e, "resize"));' in html
+    assert 'header.addEventListener("dblclick"' in html
+    for listener in ("pointerup", "pointercancel", "lostpointercapture"):
+        assert f'target.addEventListener("{listener}", onEnd);' in html
+
+    css = html[html.index("/* ---- Video player: move and resize ----") :]
+    media = "@media (min-width: 1200px) and (pointer: fine) {"
+    assert media in css
+    placed = re.search(r"\.yt-popover\.dt-player-placed:not\(\.maximized\)\s*\{([^}]*)\}", css)
+    assert placed
+    assert css.index(media) < placed.start()
+    assert "inset: var(--dt-player-y) auto auto var(--dt-player-x) !important;" in placed[1]
+    assert "width: var(--dt-player-w) !important;" in placed[1]
+    assert "height: var(--dt-player-h) !important;" in placed[1]
+    busy = re.search(r"\.yt-popover\.dt-player-busy \.yt-iframe\s*\{([^}]*)\}", css)
+    assert busy and "pointer-events: none;" in busy[1]
+    # The script follows kash's popover script, which it extends.
+    assert html.index("function openPopover") < html.index('"dt:player-geom"')

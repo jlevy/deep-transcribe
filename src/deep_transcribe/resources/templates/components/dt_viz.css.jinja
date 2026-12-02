@@ -215,6 +215,77 @@ body.dt-no-frames .dt-ov-frame {
   color: var(--dt-text-support);
 }
 
+/* ---- Video player: move and resize ----
+   dt_player.js places kash's popover once the reader moves or resizes it; the
+   box arrives as custom properties on .dt-player-placed. Only kash's desktop
+   layout moves (its breakpoint is 1200px, matched in dt_player.js); below it,
+   or with a coarse pointer, kash's full-screen layout stands. Maximize is
+   left to kash: the placed rule skips .maximized. */
+.dt-player-grip {
+  display: none;
+}
+
+@media (min-width: 1200px) and (pointer: fine) {
+  .yt-popover.dt-player-placed:not(.maximized) {
+    inset: var(--dt-player-y) auto auto var(--dt-player-x) !important;
+    width: var(--dt-player-w) !important;
+    height: var(--dt-player-h) !important;
+    min-height: 0 !important;
+    box-sizing: border-box;
+  }
+
+  .yt-popover.dt-player-placed .yt-player-wrap {
+    min-height: 0;
+  }
+
+  .yt-popover:not(.maximized) .yt-popover-header {
+    cursor: move;
+    touch-action: none;
+  }
+
+  .yt-popover:not(.maximized) .yt-popover-header .yt-controls {
+    cursor: auto;
+  }
+
+  .yt-popover .yt-popover-header:focus-visible,
+  .yt-popover .dt-player-grip:focus-visible {
+    outline: none;
+    box-shadow: inset var(--dt-ring-focus);
+  }
+
+  /* A small corner of diagonal ridges over the video's lower right. */
+  .yt-popover:not(.maximized) .dt-player-grip {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    cursor: nwse-resize;
+    touch-action: none;
+    background-color: var(--dt-play-bg);
+    background-image: linear-gradient(
+      135deg,
+      transparent 0 46%,
+      var(--dt-play-fg) 46% 54%,
+      transparent 54% 66%,
+      var(--dt-play-fg) 66% 74%,
+      transparent 74%
+    );
+  }
+}
+
+/* During a move or resize the cross-origin player would swallow the pointer
+   as soon as it crossed the video, so it leaves hit testing until the gesture
+   ends. */
+.yt-popover.dt-player-busy .yt-iframe {
+  pointer-events: none;
+}
+
+body.dt-player-busy {
+  user-select: none;
+}
+
 /* ---- Timestamps ---- */
 
 /* The one inline-timestamp treatment; clicking opens the video. */
