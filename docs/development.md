@@ -13,8 +13,9 @@ Then
 
 ## Basic Developer Workflows
 
-The `Makefile` simply offers shortcuts to `uv` commands for developer convenience.
-(For clarity, GitHub Actions don’t use the Makefile and just call `uv` directly.)
+The `Makefile` wraps common development commands. Install FFmpeg, including `ffprobe`,
+before running `make test`. The media tests use both to generate and inspect local
+fixtures. GitHub Actions installs FFmpeg for CI and release tests.
 
 ```shell
 # Apply the supply-chain cool-off to direct uv commands below. The Makefile sets

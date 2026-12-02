@@ -46,6 +46,11 @@ jobs:
         # (UV_EXCLUDE_NEWER, set above, governs any resolution that does happen).
         run: uv sync --all-extras --all-groups --frozen
 
+      - name: Install FFmpeg for media tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+
       - name: Run tests
         run: make test
 
