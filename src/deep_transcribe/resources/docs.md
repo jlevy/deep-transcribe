@@ -459,11 +459,13 @@ Opened straight from disk, as a `file://` URL, the export cannot embed the YouTu
 because YouTube refuses an embed to a page that sends no referer; a click on a timeline
 block, a timestamp, or the thumbnail under the title then falls back to opening the video
 in a new tab, and a one-line note at the top of the page says so.
-So `--open` serves the export from `127.0.0.1` on a free port and opens that URL in the
-default browser, where the embedded player works.
+So `--open` serves the export from `127.0.0.1` on port 8471, or on a free port when that
+one is taken, and opens that URL in the default browser, where the embedded player works.
+It serves only the page and its own assets folder, not the rest of the folder the page is
+in.
 On a wide screen the player can be dragged by its title bar and resized from its lower
-right corner; the browser remembers the box, and a double-click on the title bar puts it
-back.
+right corner; the browser remembers the box for pages served on the same port, and a
+double-click on the title bar puts it back.
 It keeps the command in the foreground until Ctrl-C, and with `--json` the URL is added to
 the output under a `url` key before the serving begins.
 

@@ -461,8 +461,9 @@ def _add_transcription_arguments(
         "--open",
         action="store_true",
         help=(
-            "Serve the finished export from 127.0.0.1 on a free port and open it in your "
-            "browser, so the embedded player works — a page opened as a file:// URL "
+            "Serve the finished export and its assets from 127.0.0.1 (port 8471, or a free "
+            "port if that is taken) and open it in your browser, so the embedded player "
+            "works — a page opened as a file:// URL "
             "cannot embed the video. Keeps serving in the foreground until Ctrl-C; with "
             "--json the URL is added to the output first"
         ),
