@@ -42,26 +42,31 @@
     .lede { color: var(--muted); font-size: 1.1rem; }
     a { color: var(--link); }
     .card {
-      display: grid;
-      grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
-      gap: 1.5rem;
       margin: 2rem 0;
       padding: 1.25rem;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
     }
-    .card img {
+    .formats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1.25rem 0;
+    }
+    .formats figure { margin: 0; text-align: center; }
+    .formats img {
       display: block;
       width: 100%;
-      height: auto;
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      object-position: top;
       border: 1px solid var(--border);
       border-radius: 6px;
       background: #fff;
     }
-    .links { list-style: none; padding: 0; margin: 0 0 1rem; }
-    .links li { margin: 0.35rem 0; }
-    .links a { font-weight: 600; }
+    .formats figcaption { margin-top: 0.5rem; }
+    .formats figcaption a { font-weight: 600; }
     pre {
       margin: 0.5rem 0 0;
       padding: 0.75rem 1rem;
@@ -80,8 +85,8 @@
       font-size: 0.9rem;
     }
     @media (max-width: 40rem) {
-      .card { grid-template-columns: minmax(0, 1fr); }
-      .card img { max-width: 18rem; }
+      .formats { grid-template-columns: minmax(0, 1fr); }
+      .formats img { max-width: 20rem; margin: 0 auto; }
     }
   </style>
 </head>
@@ -95,22 +100,34 @@
     </header>
 
     <section class="card" aria-labelledby="snl-title">
-      <a href="examples/snl-hotel-check-in-transcript.html">
-        <img src="examples/snl-hotel-check-in-transcript-preview.png" width="773" height="1000"
-          alt="Hotel Check In transcript page with timestamped frames beside the dialogue">
-      </a>
-      <div>
-        <h2 id="snl-title">Hotel Check In (SNL)</h2>
-        <p>A Saturday Night Live sketch, just over four minutes long, with five speaking
-          roles, short interjections, and scene changes.</p>
-        <ul class="links">
-          <li><a href="examples/snl-hotel-check-in-transcript.html">Interactive HTML transcript</a></li>
-          <li><a href="examples/snl-hotel-check-in-transcript.pdf">Print PDF</a></li>
-          <li><a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">Original video</a></li>
-        </ul>
-        <p class="label">Command:</p>
-        <pre><code>uvx "deep-transcribe[youtube]" --annotated "https://www.youtube.com/watch?v=kq9Q9-U0vrc"</code></pre>
+      <h2 id="snl-title">Hotel Check In (SNL)</h2>
+      <p>A Saturday Night Live sketch, just over four minutes long, with several speaking
+        roles, short interjections, and scene changes.</p>
+      <div class="formats">
+        <figure>
+          <a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">
+            <img src="https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg"
+              alt="Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch">
+          </a>
+          <figcaption><a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">Original video</a></figcaption>
+        </figure>
+        <figure>
+          <a href="examples/snl-hotel-check-in-transcript.html">
+            <img src="examples/snl-hotel-check-in-html-preview.png"
+              alt="Interactive transcript page with outline, timeline, and timestamped dialogue">
+          </a>
+          <figcaption><a href="examples/snl-hotel-check-in-transcript.html">Interactive HTML</a></figcaption>
+        </figure>
+        <figure>
+          <a href="examples/snl-hotel-check-in-transcript.pdf">
+            <img src="examples/snl-hotel-check-in-transcript-preview.png"
+              alt="Transcript PDF with timestamped frames beside the dialogue">
+          </a>
+          <figcaption><a href="examples/snl-hotel-check-in-transcript.pdf">Print PDF</a></figcaption>
+        </figure>
       </div>
+      <p class="label">Command:</p>
+      <pre><code>uvx "deep-transcribe[youtube]" --annotated "https://www.youtube.com/watch?v=kq9Q9-U0vrc"</code></pre>
     </section>
   </main>
 
