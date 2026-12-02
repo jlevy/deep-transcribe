@@ -35,7 +35,7 @@ captures in just over four minutes.
 
 | Original Video | Interactive HTML | Print PDF |
 | :---: | :---: | :---: |
-| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Hotel Check In interactive transcript page with outline, timeline, and timestamped dialogue](docs/examples/snl-hotel-check-in-html-preview.png)][example-html] | [![Hotel Check In transcript PDF with timestamped frames beside the dialogue](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
+| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Hotel Check In interactive transcript page with summary, timeline, speaker table, and outline](docs/examples/snl-hotel-check-in-html-preview.png)][example-html] | [![First page of the Hotel Check In transcript PDF with summary and timeline](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
 | [Watch on YouTube][example-video] | [Open the HTML transcript][example-html] | [Open the PDF][example-pdf] |
 
 [example-video]: https://www.youtube.com/watch?v=kq9Q9-U0vrc

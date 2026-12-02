@@ -169,13 +169,16 @@ Its key defaults:
 
 ## Published Examples
 
-`.github/workflows/pages.yml` publishes the homepage in `docs/site/` and the example
-outputs in `docs/examples/` (except `lex-501/` and Markdown files) to
-<https://jlevy.github.io/deep-transcribe/> on each push to main that changes them.
-To refresh the SNL example, rerun it with `--pdf` and copy the reported HTML, its
-sibling `.assets/` folder, and the PDF into `docs/examples/` as
-`snl-hotel-check-in-transcript.*`, renaming the asset references in the HTML to match;
-the workflow fails on a missing frame.
+`.github/workflows/pages.yml` publishes the homepage in `docs/site/` and an explicit list
+of SNL example outputs from `docs/examples/` to <https://jlevy.github.io/deep-transcribe/>
+on each push to main that changes them.
+To refresh the SNL example, rerun the README's Steering the Output command with
+`--html docs/examples/snl-hotel-check-in-transcript.html` and
+`--pdf docs/examples/snl-hotel-check-in-transcript.pdf`, which writes the page, its
+`.assets/` folder, and the PDF in place.
+Update the two preview PNGs if the page changed.
+The workflow fails if a listed file is missing or any relative link on either page does
+not resolve.
 
 ## Publishing Releases
 

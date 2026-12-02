@@ -23,6 +23,7 @@ jobs:
   deploy:
     if: ${{ github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: write
@@ -45,7 +46,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          from urllib.parse import unquote
+          from urllib.parse import unquote, urlsplit
           import re
           import shutil
 
@@ -55,38 +56,57 @@ jobs:
           examples = site / "examples"
           name = "snl-hotel-check-in-transcript"
 
+          # Publish an explicit allowlist, so recipe inputs or stray notes added to
+          # docs/examples/ never go public by accident.
+          published = [
+              f"{name}.html",
+              f"{name}.pdf",
+              f"{name}.assets",
+              f"{name}-preview.png",
+              "snl-hotel-check-in-html-preview.png",
+          ]
+
           for source in (site_source, examples_source):
               assert source.is_dir(), source
               links = [path for path in source.rglob("*") if path.is_symlink()]
               assert not links, links
 
-          # lex-501/ holds recipe inputs, not published output.
           shutil.copytree(site_source, site)
-          shutil.copytree(
-              examples_source, examples, ignore=shutil.ignore_patterns("lex-501", "*.md")
-          )
+          examples.mkdir()
+          for entry in published:
+              source = examples_source / entry
+              assert source.exists(), f"missing published example file: {source}"
+              if source.is_dir():
+                  shutil.copytree(source, examples / entry)
+              else:
+                  shutil.copy2(source, examples / entry)
           hidden = list(site.rglob(".*"))
           assert not hidden, hidden
           (site / ".nojekyll").write_text("", encoding="utf-8")
 
-          assert (site / "index.html").is_file()
-          assert (examples / f"{name}.pdf").is_file()
-
-          # The interactive HTML is optional until committed; once present, every
-          # frame it references must be published beside it.
-          if (examples_source / f"{name}.html").exists():
-              page = examples / f"{name}.html"
-              assert page.is_file(), page
+          # Every relative link and image on both pages must resolve in the site.
+          def relative_refs(page: Path) -> set[str]:
               html = page.read_text(encoding="utf-8")
-              refs = {
-                  unquote(ref).removeprefix("./")
-                  for ref in re.findall(r"""(?:src|href)=["']([^"'#?]+)""", html)
-              }
-              asset_refs = sorted(ref for ref in refs if ref.startswith(f"{name}.assets/"))
-              assert asset_refs, f"{page} references no files in {name}.assets/"
-              missing = [ref for ref in asset_refs if not (examples / ref).is_file()]
-              assert not missing, missing
-              print(f"{page}: {len(asset_refs)} asset references resolve")
+              refs = set()
+              for ref in re.findall(r"""\s(?:src|href)=["']([^"']+)["']""", html):
+                  parts = urlsplit(ref)
+                  if parts.scheme or parts.netloc or ref.startswith(("#", "/")):
+                      continue
+                  if parts.path:
+                      refs.add(unquote(parts.path).removeprefix("./"))
+              return refs
+
+          for page in (site / "index.html", examples / f"{name}.html"):
+              assert page.is_file(), page
+              refs = relative_refs(page)
+              assert refs, f"{page} has no relative links to check"
+              missing = sorted(ref for ref in refs if not (page.parent / ref).is_file())
+              assert not missing, f"{page}: unresolved {missing}"
+              print(f"{page}: {len(refs)} relative references resolve")
+
+          frames = [ref for ref in relative_refs(examples / f"{name}.html")
+                    if ref.startswith(f"{name}.assets/")]
+          assert frames, f"{name}.html references no files in {name}.assets/"
 
           for path in sorted(site.rglob("*")):
               if path.is_file():
