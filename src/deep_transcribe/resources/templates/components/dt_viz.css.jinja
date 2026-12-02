@@ -253,11 +253,10 @@ body.dt-no-frames .dt-ov-frame {
     box-shadow: inset var(--dt-ring-focus);
   }
 
-  /* A small corner of diagonal ridges over the video's lower right. */
+  /* A small corner of diagonal ridges over each of the video's lower corners. */
   .yt-popover:not(.maximized) .dt-player-grip {
     display: block;
     position: absolute;
-    right: 0;
     bottom: 0;
     width: 1.1rem;
     height: 1.1rem;
@@ -266,6 +265,23 @@ body.dt-no-frames .dt-ov-frame {
     background-color: var(--dt-play-bg);
     background-image: linear-gradient(
       135deg,
+      transparent 0 46%,
+      var(--dt-play-fg) 46% 54%,
+      transparent 54% 66%,
+      var(--dt-play-fg) 66% 74%,
+      transparent 74%
+    );
+  }
+
+  .yt-popover:not(.maximized) .dt-player-grip-right {
+    right: 0;
+  }
+
+  .yt-popover:not(.maximized) .dt-player-grip-left {
+    left: 0;
+    cursor: nesw-resize;
+    background-image: linear-gradient(
+      225deg,
       transparent 0 46%,
       var(--dt-play-fg) 46% 54%,
       transparent 54% 66%,
@@ -437,9 +453,10 @@ body.dt-player-busy {
   box-shadow: var(--dt-ring-focus);
 }
 
-/* Make room for the open video popover, which parks at the upper right. */
+/* Make room for the open video popover, which parks at the upper right: its
+   top (4.5rem) plus its default height (1.25 TOC widths) plus a gap. */
 body.yt-open #dt-rail {
-  top: max(21rem, 40vh);
+  top: calc(6rem + var(--toc-width) * 1.25);
 }
 
 @media (min-width: 1150px) {
