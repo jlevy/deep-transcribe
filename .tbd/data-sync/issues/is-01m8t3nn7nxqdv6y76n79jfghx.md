@@ -5,13 +5,19 @@ title: Review Deep Transcribe usability and validate the SNL demo end to end
 kind: task
 status: in_progress
 priority: 2
-version: 2
+version: 7
 delegate: claude-code@spud10.local
 labels: []
 dependencies: []
+child_order_hints:
+  - is-01m8t6xe06j10sekcfnbk6pc6v
+  - is-01m8t6xe9xjjt4fgkpjbcrkhnx
+  - is-01m8t6xekcfgqr3xshcfx0x8e0
+  - is-01m8t6xex3j1b0zej0t9zf5jqn
+  - is-01m8t6xf7cbc62yx3eqq5ypj6y
 hold: null
 hold_until: null
 created_at: 2026-12-02T00:50:00.560Z
-updated_at: 2026-12-02T00:51:17.540Z
+updated_at: 2026-12-02T01:46:42.284Z
 started_at: 2026-12-02T00:51:17.539Z
 ---
