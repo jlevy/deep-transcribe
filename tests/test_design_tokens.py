@@ -112,3 +112,44 @@ def test_tokens_file_documents_the_system() -> None:
     tokens = (COMPONENTS_DIR / TOKENS_FILE).read_text()
     for anchor in ("TYPE", "COLOR", "TIME", "SHAPE", "PRINT", "--dt-text:", "--dt-radius:"):
         assert anchor in tokens, f"Tokens file lost its design documentation: {anchor}"
+
+
+_NAME_SELECTORS = (
+    r"strong\.dt-speaker-label,\s*\.dt-stats \.dt-speaker-name,\s*\.dt-name-ref,\s*"
+    r"\.dt-claim-speaker"
+)
+
+
+def test_speaker_names_print_in_their_speaker_color() -> None:
+    """
+    The speakers table, the turn labels, and the name mentions print in the speaker's
+    color, like the bars beside them, rather than in plain text ink.
+    """
+    viz = _strip_comments((COMPONENTS_DIR / "dt_viz.css.jinja").read_text())
+    print_rule = re.search(_NAME_SELECTORS + r"\s*\{([^}]*)\}", viz)
+    assert print_rule, "the print rule for speaker names is gone"
+    body = print_rule[1]
+    assert "color: var(--dt-c) !important" in body
+    assert "print-color-adjust: exact" in body
+    assert "-webkit-print-color-adjust: exact" in body
+    flattened = [
+        selectors
+        for selectors, declarations in re.findall(r"([^{}]+)\{([^{}]*)\}", viz)
+        if "var(--dt-text)" in declarations and "color" in declarations
+    ]
+    assert not any("dt-speaker-label" in s or "dt-speaker-name" in s for s in flattened)
+
+
+def test_print_takes_the_light_speaker_palette() -> None:
+    """Paper is white: the lightened dark-theme hues apply on screen only."""
+    tokens = _strip_comments((COMPONENTS_DIR / TOKENS_FILE).read_text())
+    assert re.search(r'@media screen\s*\{\s*\[data-theme="dark"\]\s*\{[^}]*--dt-sp-0:', tokens)
+    assert not re.search(r'^\[data-theme="dark"\]\s*\{[^}]*--dt-sp-0:', tokens, flags=re.M)
+
+
+def test_name_labels_are_smaller_than_body_text_but_not_shrunk() -> None:
+    """The owner's rule: still smaller than regular text, but not so much shrunk."""
+    tokens = (COMPONENTS_DIR / TOKENS_FILE).read_text()
+    size = re.search(r"--dt-name-size:\s*([0-9.]+)em", tokens)
+    assert size
+    assert 0.86 <= float(size[1]) < 0.95

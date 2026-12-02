@@ -85,6 +85,12 @@ player can seek. For a PDF, use `--pdf PATH`. For a cached result, reuse its wor
 source with `--export-only --pdf PATH --json`. Use both options when the user wants both
 outputs.
 
+To give the page a clean name instead of the workspace's `watch_*.html`, add
+`--html PATH`. It writes the page to PATH with its frames in a sibling `<PATH stem>.assets/`
+folder and keeps the workspace export. With `--json`, `html` is PATH and `workspace_html`
+is the workspace copy; `--open` serves PATH and `--pdf` prints it. Share the page and its
+assets folder together.
+
 Chromium prints the same HTML and stylesheet as the browser’s print dialog. Use
 `--pdf-browser PATH` when a dedicated headless executable is available. The timeline,
 speaker table, and transcript use the shared stylesheet. If `--help` has no `--pdf`

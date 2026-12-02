@@ -1,0 +1,281 @@
+/* Move the video player by its title bar and resize it from a corner grip.
+
+   kash's popover (#yt-popover) is a fixed box placed by stylesheet rules
+   marked !important: its own, and this page's upper-right override. Once the
+   reader moves or resizes it, the box carries .dt-player-placed and its
+   geometry as custom properties, which one more specific rule in dt_viz
+   applies. That rule skips .maximized, so kash's maximize still fills the
+   window and unmaximizing returns to the reader's box.
+
+   Only kash's desktop layout moves. Below its breakpoint, or with a coarse
+   pointer, the popover keeps kash's full-screen layout and this module does
+   nothing. The reader's box is remembered in localStorage (per origin), is
+   clamped to the window whenever the player opens, and resets on a
+   double-click of the title bar or Home while it has focus. */
+(function () {
+  "use strict";
+
+  const STORE_KEY = "dt:player-geom";
+  // kash switches the popover to its full-screen layout below 1200px (its
+  // toc_breakpoint default); dt_viz uses the same query for the placed rule.
+  const MOVABLE_QUERY = "(min-width: 1200px) and (pointer: fine)";
+  const MIN_WIDTH = 280;
+  const MARGIN = 8;
+  const STEP = 20;
+  const BIG_STEP = 80;
+  const VIDEO_RATIO = 9 / 16;
+
+  let pop = null;
+  let header = null;
+  let grip = null;
+  let geom = null; // the reader's box {x, y, w, h} in CSS px, or null for kash's placement
+  const movable = window.matchMedia(MOVABLE_QUERY);
+
+  function canMove() {
+    return movable.matches && pop.classList.contains("open") && !pop.classList.contains("maximized");
+  }
+
+  function loadGeom() {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(STORE_KEY) || "null");
+      if (raw && ["x", "y", "w", "h"].every((k) => Number.isFinite(raw[k]))) return raw;
+    } catch {
+      // Private windows and blocked storage simply start from kash's placement.
+    }
+    return null;
+  }
+
+  function saveGeom() {
+    try {
+      if (geom) window.localStorage.setItem(STORE_KEY, JSON.stringify(geom));
+      else window.localStorage.removeItem(STORE_KEY);
+    } catch {
+      // Not remembering the box is fine; the player still moves.
+    }
+  }
+
+  /* Height the box needs beyond the video: the title bar plus the borders. */
+  function chromeHeight() {
+    return header.offsetHeight + (pop.offsetHeight - pop.clientHeight);
+  }
+
+  function chromeWidth() {
+    return pop.offsetWidth - pop.clientWidth;
+  }
+
+  /* The box for a given width with the video at 16:9, kept inside the window. */
+  function sizeForWidth(width) {
+    const maxHeight = window.innerHeight - 2 * MARGIN;
+    const maxWidth = Math.min(
+      window.innerWidth - 2 * MARGIN,
+      chromeWidth() + (maxHeight - chromeHeight()) / VIDEO_RATIO
+    );
+    const w = Math.min(Math.max(width, MIN_WIDTH), Math.max(MIN_WIDTH, maxWidth));
+    return { w, h: chromeHeight() + (w - chromeWidth()) * VIDEO_RATIO };
+  }
+
+  /* From the box's top edge to the bottom of its title bar, border included. */
+  function headerReach() {
+    return Math.ceil(header.getBoundingClientRect().bottom - pop.getBoundingClientRect().top);
+  }
+
+  /* Keep the size within bounds (never shorter than a 16:9 video at the minimum
+     width) and at least the whole title bar on screen. */
+  function clamp(g) {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const minHeight = chromeHeight() + (MIN_WIDTH - chromeWidth()) * VIDEO_RATIO;
+    const w = Math.min(Math.max(g.w, MIN_WIDTH), Math.max(MIN_WIDTH, vw - 2 * MARGIN));
+    const h = Math.min(Math.max(g.h, minHeight), Math.max(minHeight, vh - 2 * MARGIN));
+    const x = Math.min(Math.max(g.x, 0), Math.max(0, vw - w));
+    const y = Math.min(Math.max(g.y, 0), Math.max(0, vh - headerReach()));
+    return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+  }
+
+  function currentBox() {
+    if (geom) return geom;
+    const r = pop.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }
+
+  function apply(box) {
+    // Class changes are guarded: even a no-op add rewrites the attribute, and the
+    // open watcher below observes it.
+    if (!box) {
+      if (pop.classList.contains("dt-player-placed")) pop.classList.remove("dt-player-placed");
+      for (const k of ["x", "y", "w", "h"]) pop.style.removeProperty(`--dt-player-${k}`);
+      return;
+    }
+    pop.style.setProperty("--dt-player-x", `${box.x}px`);
+    pop.style.setProperty("--dt-player-y", `${box.y}px`);
+    pop.style.setProperty("--dt-player-w", `${box.w}px`);
+    pop.style.setProperty("--dt-player-h", `${box.h}px`);
+    if (!pop.classList.contains("dt-player-placed")) pop.classList.add("dt-player-placed");
+  }
+
+  /* On open and on window resize: fit the remembered box to this window
+     without forgetting the size the reader chose. */
+  function refit() {
+    if (!geom || !movable.matches || !pop.classList.contains("open")) return;
+    apply(clamp(geom));
+  }
+
+  function reset() {
+    geom = null;
+    apply(null);
+    saveGeom();
+  }
+
+  function arrowDelta(event) {
+    const step = event.shiftKey ? BIG_STEP : STEP;
+    switch (event.key) {
+      case "ArrowLeft":
+        return { x: -step, y: 0 };
+      case "ArrowRight":
+        return { x: step, y: 0 };
+      case "ArrowUp":
+        return { x: 0, y: -step };
+      case "ArrowDown":
+        return { x: 0, y: step };
+      default:
+        return null;
+    }
+  }
+
+  /* One pointer gesture on the title bar (move) or the grip (resize). The
+     cross-origin player would swallow the pointer the moment it crossed the
+     video, so .dt-player-busy takes the iframe out of hit testing until the
+     gesture ends. Shift while resizing frees the 16:9 ratio. */
+  function startGesture(event, kind) {
+    if (event.button !== 0 || !canMove()) return;
+    if (kind === "move" && event.target.closest("button, a, .yt-controls")) return;
+    event.preventDefault();
+    const start = currentBox();
+    const originX = event.clientX;
+    const originY = event.clientY;
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    pop.classList.add("dt-player-busy");
+    document.body.classList.add("dt-player-busy");
+
+    const onMove = (ev) => {
+      const dx = ev.clientX - originX;
+      const dy = ev.clientY - originY;
+      if (kind === "move") {
+        geom = clamp({ ...start, x: start.x + dx, y: start.y + dy });
+      } else if (ev.shiftKey) {
+        geom = clamp({ ...start, w: start.w + dx, h: start.h + dy });
+      } else {
+        // The corner follows whichever direction the pointer went further.
+        const dw = Math.abs(dx) >= Math.abs(dy / VIDEO_RATIO) ? dx : dy / VIDEO_RATIO;
+        geom = clamp({ ...start, ...sizeForWidth(start.w + dw) });
+      }
+      apply(geom);
+    };
+    // pointerup normally; pointercancel or a lost capture when the browser takes
+    // the pointer away. Any of them ends the gesture once.
+    const onEnd = (ev) => {
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onEnd);
+      target.removeEventListener("pointercancel", onEnd);
+      target.removeEventListener("lostpointercapture", onEnd);
+      if (target.hasPointerCapture(ev.pointerId)) target.releasePointerCapture(ev.pointerId);
+      pop.classList.remove("dt-player-busy");
+      document.body.classList.remove("dt-player-busy");
+      saveGeom();
+    };
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onEnd);
+    target.addEventListener("pointercancel", onEnd);
+    target.addEventListener("lostpointercapture", onEnd);
+  }
+
+  function onHeaderKey(event) {
+    if (event.target !== header || !canMove()) return;
+    if (event.key === "Home") {
+      event.preventDefault();
+      reset();
+      return;
+    }
+    const d = arrowDelta(event);
+    if (!d) return;
+    event.preventDefault();
+    const start = currentBox();
+    geom = clamp({ ...start, x: start.x + d.x, y: start.y + d.y });
+    apply(geom);
+    saveGeom();
+  }
+
+  function onGripKey(event) {
+    if (!canMove()) return;
+    const d = arrowDelta(event);
+    if (!d) return;
+    event.preventDefault();
+    // Right and Down grow the player, Left and Up shrink it, at 16:9.
+    const start = currentBox();
+    geom = clamp({ ...start, ...sizeForWidth(start.w + d.x + d.y) });
+    apply(geom);
+    saveGeom();
+  }
+
+  function syncMode() {
+    const on = movable.matches;
+    header.tabIndex = on ? 0 : -1;
+    grip.tabIndex = on ? 0 : -1;
+    grip.hidden = !on;
+    if (on) refit();
+  }
+
+  function init() {
+    pop = document.getElementById("yt-popover");
+    header = pop && pop.querySelector(".yt-popover-header");
+    if (!pop || !header) return;
+
+    header.setAttribute("role", "group");
+    header.setAttribute(
+      "aria-label",
+      "Video player title bar. Arrow keys move the player, Shift plus an arrow moves it " +
+        "farther, and Home puts it back."
+    );
+
+    grip = document.createElement("div");
+    grip.className = "dt-player-grip dt-ui";
+    grip.setAttribute("role", "button");
+    grip.setAttribute(
+      "aria-label",
+      "Resize video player. Right or Down arrow grows it, Left or Up shrinks it; " +
+        "Shift plus an arrow takes a bigger step."
+    );
+    pop.appendChild(grip);
+
+    header.addEventListener("pointerdown", (e) => startGesture(e, "move"));
+    grip.addEventListener("pointerdown", (e) => startGesture(e, "resize"));
+    header.addEventListener("keydown", onHeaderKey);
+    grip.addEventListener("keydown", onGripKey);
+    header.addEventListener("dblclick", (e) => {
+      if (!movable.matches || e.target.closest("button, a, .yt-controls")) return;
+      reset();
+    });
+
+    geom = loadGeom();
+    if (geom) apply(geom);
+    // kash opens the player by adding .open; fit the remembered box before it
+    // paints. Only the closed-to-open change counts, so the class changes apply()
+    // makes cannot feed back into another refit.
+    let wasOpen = pop.classList.contains("open");
+    new MutationObserver(() => {
+      const isOpen = pop.classList.contains("open");
+      if (isOpen && !wasOpen) refit();
+      wasOpen = isOpen;
+    }).observe(pop, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener("resize", refit, { passive: true });
+    movable.addEventListener("change", syncMode);
+    syncMode();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

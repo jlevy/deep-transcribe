@@ -1309,6 +1309,110 @@ def test_open_adds_the_url_to_the_json_output(
     servers[0].shutdown()
 
 
+def test_export_only_html_writes_the_page_under_the_chosen_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    `--html PATH` is an extra copy with a clean name: the JSON `html` is PATH, the workspace
+    export stays where it was under `workspace_html`, and every relative reference in the
+    copy resolves on disk.
+    """
+    from deep_transcribe.html_export import unresolved_references
+
+    ws_root = tmp_path / f"ws-{tmp_path.name}"
+    _store_a_finished_run(ws_root)
+    _stage_trap(monkeypatch)
+    destination = tmp_path / "share" / "a-finished-recording.html"
+
+    def export(*extra: str) -> dict[str, str]:
+        output = StringIO()
+        with redirect_stdout(output):
+            main(
+                [
+                    "--workspace",
+                    str(ws_root),
+                    "--export-only",
+                    "--html",
+                    str(destination),
+                    "--json",
+                    *extra,
+                    EXPORTED_SOURCE,
+                ]
+            )
+        return json.loads(output.getvalue())
+
+    payload = export()
+    assert payload["html"] == str(destination.resolve())
+    workspace_html = Path(payload["workspace_html"])
+    assert workspace_html.is_file() and workspace_html.parent.name == "exports"
+    assert workspace_html != destination
+    html = destination.read_text(encoding="utf-8")
+    assert "A finished recording" in html
+    assert unresolved_references(destination) == []
+
+    # A rerun overwrites the same PATH rather than numbering a new one.
+    again = export()
+    assert again["html"] == payload["html"]
+    assert sorted(p.name for p in destination.parent.iterdir()) == [destination.name]
+
+
+def test_html_is_what_open_serves_and_pdf_prints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from deep_transcribe import pdf_export
+
+    ws_root = tmp_path / f"ws-{tmp_path.name}"
+    _store_a_finished_run(ws_root)
+    _stage_trap(monkeypatch)
+    opened, servers = _watch_the_browser_and_the_wait(monkeypatch)
+    browser_path = tmp_path / "test-chrome"
+    browser_path.touch()
+    browser_path.chmod(0o700)
+    destination = tmp_path / "named.html"
+    printed: list[Path] = []
+
+    def fake_export(_browser: str, html: Path, path: Path) -> Path:
+        printed.append(html)
+        return path
+
+    monkeypatch.setattr(pdf_export, "export_pdf", fake_export)
+    output = StringIO()
+    with redirect_stdout(output):
+        main(
+            [
+                "--workspace",
+                str(ws_root),
+                "--export-only",
+                "--html",
+                str(destination),
+                "--pdf",
+                str(tmp_path / "named.pdf"),
+                "--pdf-browser",
+                str(browser_path),
+                "--open",
+                "--json",
+                EXPORTED_SOURCE,
+            ]
+        )
+
+    payload = json.loads(output.getvalue())
+    assert payload["html"] == str(destination.resolve())
+    assert printed == [destination.resolve()]
+    assert payload["url"].endswith("/named.html"), payload["url"]
+    assert opened == [payload["url"]]
+    assert len(servers) == 1
+    assert servers[0].directory == tmp_path.resolve()
+    servers[0].shutdown()
+
+
+def test_html_must_name_an_html_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(["--workspace", str(tmp_path), "--html", str(tmp_path / "page.txt"), EXPORTED_SOURCE])
+
+    assert caught.value.code == 2
+    assert "--html must name a .html file" in capsys.readouterr().err
+
+
 def test_open_without_a_prior_run_is_a_usage_error_and_serves_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

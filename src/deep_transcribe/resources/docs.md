@@ -457,11 +457,34 @@ running any stage.
 Add `--open` when the page is going to be read rather than filed.
 Opened straight from disk, as a `file://` URL, the export cannot embed the YouTube player,
 because YouTube refuses an embed to a page that sends no referer; a click on a timeline
-block or a timestamp then falls back to opening the video in a new tab.
+block, a timestamp, or the thumbnail under the title then falls back to opening the video
+in a new tab, and a one-line note at the top of the page says so.
 So `--open` serves the export from `127.0.0.1` on a free port and opens that URL in the
 default browser, where the embedded player works.
+On a wide screen the player can be dragged by its title bar and resized from its lower
+right corner; the browser remembers the box, and a double-click on the title bar puts it
+back.
 It keeps the command in the foreground until Ctrl-C, and with `--json` the URL is added to
 the output under a `url` key before the serving begins.
+
+### Name the HTML Page
+
+The workspace names its export after the pipeline step that produced it, such as
+`exports/watch_1_2.html`.
+Add `--html PATH` to also write the page to a name you choose, after a normal run or with
+`--export-only`:
+
+```shell
+deep-transcribe --workspace ./output --export-only --html ./hotel-check-in.html --json SOURCE
+```
+
+The page's frame images go in a sibling folder named after the page,
+`./hotel-check-in.assets/`, and the page's references point there, so the two can be moved
+or shared together.
+A rerun replaces the page and rebuilds that folder from what the page references now.
+The workspace export is kept as it was.
+With `--json`, `html` is PATH and `workspace_html` is the workspace export.
+`--open` serves the PATH copy, and `--pdf` prints it.
 
 ### Export a Print PDF
 

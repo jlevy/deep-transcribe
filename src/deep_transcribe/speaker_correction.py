@@ -116,6 +116,29 @@ def _label_key(label: str) -> str:
     return re.sub(r"[\W_]+", "", label.casefold())
 
 
+_TRAILING_PARENTHETICAL = re.compile(r"\s*\([^()]*\)\s*$")
+
+
+def _roster_lookup(roster: list[str]) -> dict[str, str]:
+    """
+    Map normalized labels to roster labels. A model often answers with a role
+    alone ("Government Representative") when the roster entry also names the
+    performer ("Government Representative (Beck Bennett)"), so the role without
+    its trailing parenthetical is accepted too, but only when it names exactly
+    one roster entry.
+    """
+    lookup = {_label_key(label): label for label in roster}
+    short_forms: dict[str, list[str]] = {}
+    for label in roster:
+        short = _TRAILING_PARENTHETICAL.sub("", label)
+        if short != label and short.strip():
+            short_forms.setdefault(_label_key(short), []).append(label)
+    for key, labels in short_forms.items():
+        if key not in lookup and len(labels) == 1:
+            lookup[key] = labels[0]
+    return lookup
+
+
 def _names_one_speaker(value: object) -> bool:
     """Whether a roster names a single speaker, however often the label repeats."""
     labels = cast(list[object], value) if isinstance(value, list) else []
@@ -268,7 +291,7 @@ def _parse_assignments(
         raise ApiResultError("Speaker correction must return a JSON object")
 
     assignment_data = cast(dict[object, object], parsed)
-    roster_by_key = {_label_key(label): label for label in roster}
+    roster_by_key = _roster_lookup(roster)
     assignments: dict[int, str] = {}
     for utterance in window:
         value = assignment_data.get(str(utterance.index), assignment_data.get(utterance.index))
@@ -829,3 +852,28 @@ def test_infer_speaker_roster_skips_a_one_speaker_roster() -> None:
 
     assert result is not item
     assert result.extra == item.extra
+
+
+def test_roster_lookup_accepts_a_role_without_its_performer() -> None:
+    roster = [
+        "Mr. Adams (Mikey Day)",
+        "Government Representative (Beck Bennett)",
+        "Room 904 Guest (Chris Redd)",
+        "Room 904 Guest (Leslie Jones)",
+    ]
+    lookup = _roster_lookup(roster)
+    assert lookup[_label_key("Government Representative")] == roster[1]
+    assert lookup[_label_key("Mr. Adams")] == roster[0]
+    assert lookup[_label_key("Room 904 Guest (Leslie Jones)")] == roster[3]
+    # Two guests share the role, so the bare role stays ambiguous and unaccepted.
+    assert _label_key("Room 904 Guest") not in lookup
+
+
+def test_parse_assignments_resolves_a_short_role_label() -> None:
+    roster = ["Government Representative (Beck Bennett)", "Mr. Adams (Mikey Day)"]
+    window = [
+        TranscriptUtterance(0, 0, 3, "0:01", "Hi.", "0"),
+        TranscriptUtterance(1, 4, 8, "0:08", "Wow.", "1"),
+    ]
+    response = '{"0": "Government Representative", "1": "Mr. Adams (Mikey Day)"}'
+    assert _parse_assignments(response, window, roster) == {0: roster[0], 1: roster[1]}

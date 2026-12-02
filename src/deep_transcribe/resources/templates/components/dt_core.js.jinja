@@ -498,11 +498,17 @@
     emit();
   }
 
-  /* YouTube refuses embedded playback on pages opened via file:// (no HTTP
-     referer -> player error 153), so there the popover is bypassed entirely:
-     timestamp links open YouTube directly at the right time in a new tab.
+  /* YouTube refuses embedded playback on a page with no http(s) origin, such
+     as one opened via file:// (no HTTP referer -> player error 153), so there
+     the popover is bypassed entirely: timestamp links, and the thumbnail under
+     the title, open YouTube directly at the right time in a new tab.
      A document-level capture handler runs before the popover's per-anchor
-     capture listener, so stopping propagation here lets the plain link win. */
+     capture listener, so stopping propagation here lets the plain link win.
+     One line at the top of the page says so, since the switch is otherwise
+     silent. */
+  const FILE_NOTICE =
+    "Opened from a file: video links open on YouTube. Run deep-transcribe with --open to play them in this page.";
+
   function enableFileProtocolFallback() {
     const isYouTubeLink = (href) =>
       /(^https?:\/\/)?(www\.)?(youtube\.com\/watch|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)/.test(href);
@@ -520,6 +526,25 @@
       },
       { capture: true }
     );
+    const column = document.querySelector(".long-text");
+    if (column) {
+      const notice = document.createElement("div");
+      notice.className = "dt-ui dt-file-notice";
+      notice.setAttribute("role", "note");
+      notice.textContent =
+        window.location.protocol === "file:"
+          ? FILE_NOTICE
+          : FILE_NOTICE.replace("from a file", "outside a web server");
+      column.prepend(notice);
+    }
+  }
+
+  /* The embedded player sends YouTube the page's origin as its referer (which
+     the embed requires) and never the page's path. kash sets the iframe's src
+     only when a video link is clicked, so the policy is in place first. */
+  function setPlayerReferrerPolicy() {
+    const frame = document.getElementById("yt-iframe");
+    if (frame) frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
   }
 
   function watchPrint() {
@@ -550,7 +575,8 @@
   }
 
   function init() {
-    if (window.location.protocol === "file:") enableFileProtocolFallback();
+    setPlayerReferrerPolicy();
+    if (!/^https?:$/.test(window.location.protocol)) enableFileProtocolFallback();
     muteContentsPreviews();
     const index = parseIndex();
     if (!index) {

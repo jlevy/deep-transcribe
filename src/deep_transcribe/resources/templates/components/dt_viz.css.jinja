@@ -117,6 +117,7 @@ strong.dt-speaker-label .timestamp-link {
    panels are simply never built. */
 body.dt-no-title .long-text h1:not(.dt-panel-title),
 body.dt-no-thumbnail img.thumbnail,
+body.dt-no-thumbnail .dt-thumb-link,
 body.dt-no-summary .description,
 body.dt-no-outline .transcript-outline,
 body.dt-no-transcript .original .original,
@@ -125,6 +126,164 @@ body.dt-no-frames img.frame-capture,
 body.dt-no-frames #dt-connectors,
 body.dt-no-frames .dt-ov-frame {
   display: none !important;
+}
+
+/* ---- Source thumbnail and page notices ---- */
+
+/* For a YouTube source the thumbnail under the title is a link that plays the
+   video from 0:00. The link takes over the image's size cap and centering, so
+   its box is exactly the image and the play mark centers on the picture. A
+   hover lights it the way a hovered gutter frame lights. */
+.dt-thumb-link {
+  display: block;
+  position: relative;
+  width: fit-content;
+  max-width: 45%;
+  margin: 1rem auto;
+  cursor: pointer;
+  transition: box-shadow var(--dt-t-fast) ease-in-out;
+}
+
+.long-text .dt-thumb-link img.thumbnail {
+  max-width: 100%;
+  margin: 0;
+}
+
+.dt-thumb-link:hover {
+  box-shadow: var(--dt-shadow-card-hot);
+}
+
+.dt-thumb-link:focus-visible {
+  outline: none;
+  box-shadow: var(--dt-ring-focus);
+}
+
+/* The play mark: a dark disc with a light triangle, held a little faint until
+   the link is hovered or focused. Screen only. */
+.dt-thumb-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3rem;
+  height: 3rem;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background-color: var(--dt-play-bg);
+  opacity: 0.85;
+  pointer-events: none;
+  transition: opacity var(--dt-t-fast) ease-in-out;
+}
+
+/* Nudged right of center: a triangle centered by its box reads as off-center. */
+.dt-thumb-play::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 54%;
+  width: 1rem;
+  height: 1.15rem;
+  transform: translate(-50%, -50%);
+  background-color: var(--dt-play-fg);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.dt-thumb-link:hover .dt-thumb-play,
+.dt-thumb-link:focus-visible .dt-thumb-play {
+  opacity: 1;
+}
+
+/* Text kept for scripts (the popover titles its header from a link's text)
+   but not drawn. */
+.dt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The one-line note a page opened from a file (anywhere but http) shows at the
+   top, saying why video links leave for YouTube. Screen only. */
+.long-text .dt-file-notice {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-size: var(--font-size-tiny);
+  color: var(--dt-text-support);
+}
+
+/* ---- Video player: move and resize ----
+   dt_player.js places kash's popover once the reader moves or resizes it; the
+   box arrives as custom properties on .dt-player-placed. Only kash's desktop
+   layout moves (its breakpoint is 1200px, matched in dt_player.js); below it,
+   or with a coarse pointer, kash's full-screen layout stands. Maximize is
+   left to kash: the placed rule skips .maximized. */
+.dt-player-grip {
+  display: none;
+}
+
+@media (min-width: 1200px) and (pointer: fine) {
+  .yt-popover.dt-player-placed:not(.maximized) {
+    inset: var(--dt-player-y) auto auto var(--dt-player-x) !important;
+    width: var(--dt-player-w) !important;
+    height: var(--dt-player-h) !important;
+    min-height: 0 !important;
+    box-sizing: border-box;
+  }
+
+  .yt-popover.dt-player-placed .yt-player-wrap {
+    min-height: 0;
+  }
+
+  .yt-popover:not(.maximized) .yt-popover-header {
+    cursor: move;
+    touch-action: none;
+  }
+
+  .yt-popover:not(.maximized) .yt-popover-header .yt-controls {
+    cursor: auto;
+  }
+
+  .yt-popover .yt-popover-header:focus-visible,
+  .yt-popover .dt-player-grip:focus-visible {
+    outline: none;
+    box-shadow: inset var(--dt-ring-focus);
+  }
+
+  /* A small corner of diagonal ridges over the video's lower right. */
+  .yt-popover:not(.maximized) .dt-player-grip {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    cursor: nwse-resize;
+    touch-action: none;
+    background-color: var(--dt-play-bg);
+    background-image: linear-gradient(
+      135deg,
+      transparent 0 46%,
+      var(--dt-play-fg) 46% 54%,
+      transparent 54% 66%,
+      var(--dt-play-fg) 66% 74%,
+      transparent 74%
+    );
+  }
+}
+
+/* During a move or resize the cross-origin player would swallow the pointer
+   as soon as it crossed the video, so it leaves hit testing until the gesture
+   ends. */
+.yt-popover.dt-player-busy .yt-iframe {
+  pointer-events: none;
+}
+
+body.dt-player-busy {
+  user-select: none;
 }
 
 /* ---- Timestamps ---- */
@@ -1114,16 +1273,28 @@ body.yt-open #dt-rail {
   #dt-rail,
   #dt-connectors,
   .dt-tip,
-  .dt-ov-marker {
+  .dt-ov-marker,
+  .dt-thumb-play,
+  .dt-file-notice {
     display: none !important;
   }
 
-  /* Speaker names need the same ink contrast as the surrounding print text. */
+  /* The thumbnail prints as the plain image it was before it became a link. */
+  .dt-thumb-link,
+  .dt-thumb-link:hover {
+    box-shadow: none !important;
+  }
+
+  /* Speaker names keep their speaker color on paper, as the bars beside them do.
+     Print always takes the light palette (see the PRINT rule in
+     dt_tokens.css.jinja), whose text-safe hues are all AA on white. */
   strong.dt-speaker-label,
   .dt-stats .dt-speaker-name,
   .dt-name-ref,
   .dt-claim-speaker {
-    color: var(--dt-text) !important;
+    color: var(--dt-c) !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .long-text .original p:has(> .dt-print-frame) {
@@ -1250,6 +1421,8 @@ body.yt-open #dt-rail {
   .dt-rail-seg,
   .dt-ov-section,
   .dt-time-chip,
+  .dt-thumb-link,
+  .dt-thumb-play,
   body.dt-frames-gutter .long-text img.frame-capture {
     transition: none !important;
   }
