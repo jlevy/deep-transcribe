@@ -28,7 +28,7 @@ quality regression. Record it as a blocked or failed release test.
 
 ## Test Fixture
 
-Use this 4 minute 13 second Saturday Night Live sketch:
+Use this 4-minute, 26-second Saturday Night Live sketch.
 
 ```text
 https://www.youtube.com/watch?v=kq9Q9-U0vrc
@@ -54,7 +54,7 @@ Use local editable dependencies when testing unreleased `kash-shell`, `kash-docs
 
 ```shell
 uv lock --check
-uv sync --locked --all-groups
+uv sync --locked --all-extras --all-groups
 uv run --locked deep-transcribe --version
 uv run --locked deep-transcribe --help
 uv run --locked deep-transcribe --models
@@ -126,8 +126,8 @@ uv run --locked deep-transcribe \
     "$DEEP_TRANSCRIBE_E2E_URL"
 ```
 
-Then exercise HTML stripping, paragraph formatting, timestamp backfilling, and HTML
-export independently of an LLM:
+Then exercise HTML stripping, LLM paragraph formatting, timestamp backfilling, and HTML
+export. The raw transcription should come from cache.
 
 ```shell
 uv run --locked deep-transcribe \
