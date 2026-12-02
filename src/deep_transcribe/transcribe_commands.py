@@ -1125,6 +1125,75 @@ def inject_page_elements(html: str, elements: list[str] | None) -> str:
     return inject_page_config(html, elements=elements)
 
 
+_YOUTUBE_VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
+_YOUTUBE_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")
+
+
+def youtube_watch_url(url: str | None) -> str | None:
+    """
+    The plain watch URL for a YouTube video, with no timestamp, or None for any other
+    source.
+
+    Every form the page's YouTube popover recognizes (`watch?v=`, `youtu.be/`, `/shorts/`,
+    `/embed/`, `/live/`) comes back as `https://www.youtube.com/watch?v=<id>`, which the
+    popover opens at 0:00.
+    """
+    from urllib.parse import parse_qs, urlparse
+
+    if not url:
+        return None
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    parts = [part for part in parsed.path.split("/") if part]
+    video_id = None
+    if host == "youtu.be" and parts:
+        video_id = parts[0]
+    elif host in _YOUTUBE_HOSTS:
+        if parts[:1] == ["watch"]:
+            video_id = parse_qs(parsed.query).get("v", [""])[0]
+        elif len(parts) >= 2 and parts[0] in ("shorts", "embed", "live"):
+            video_id = parts[1]
+    if not video_id or not _YOUTUBE_VIDEO_ID.match(video_id):
+        return None
+    return f"https://www.youtube.com/watch?v={video_id}"
+
+
+# Kash renders the source thumbnail as a bare image under the title.
+_THUMBNAIL_IMG = re.compile(r'<img\b[^>]*\bclass="thumbnail"[^>]*>')
+
+
+def link_source_thumbnail(html: str, source_url: str | None, title: str) -> str:
+    """
+    Make the thumbnail under the title play the source video from the beginning.
+
+    Kash renders the thumbnail as a bare image, so clicking it does nothing. For a YouTube
+    source it is wrapped in a link to the video with no timestamp. The link is in the HTML
+    itself because kash's popover binds the YouTube links present in the main column at
+    load: served over http the click opens the in-page player at 0:00, and opened from a
+    file the page's fallback opens YouTube in a new tab instead. The popover titles its
+    header with the link's text, which a visually hidden copy of the title supplies.
+    Any other source keeps the plain image.
+    """
+    from html import escape
+
+    watch_url = youtube_watch_url(source_url)
+    if not watch_url:
+        return html
+    label = escape(title)
+
+    def wrap(match: re.Match[str]) -> str:
+        return (
+            f'<a class="dt-thumb-link" href="{escape(watch_url)}" '
+            f'aria-label="Play {label} from the beginning">'
+            f"{match[0]}"
+            '<span class="dt-thumb-play" aria-hidden="true"></span>'
+            f'<span class="dt-visually-hidden" aria-hidden="true">{label}</span>'
+            "</a>"
+        )
+
+    return _THUMBNAIL_IMG.sub(wrap, html, count=1)
+
+
 # Matches a sidematter assets directory prefix in an image path, e.g.
 # `watch_step13_insert_frame_captures_1.doc.assets/frame_0000.jpg`.
 _ASSETS_REF = re.compile(r"(?P<prefix>[A-Za-z0-9][A-Za-z0-9._-]*\.assets)/")
@@ -1366,6 +1435,9 @@ def format_results(
                 count=1,
                 flags=re.DOTALL,
             )
+    body = link_source_thumbnail(
+        body, result_item.url, result_item.title or result_item.pick_title()
+    )
     raw_html_item.body = inject_page_config(body, elements, grouping)
     current_ws().save(raw_html_item)
 

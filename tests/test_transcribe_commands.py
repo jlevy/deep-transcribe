@@ -1467,3 +1467,145 @@ def test_setting_aside_a_stage_this_run_never_reached_says_so(
     assert count == 0
     said = " ".join(r.getMessage() for r in caplog.records)
     assert "Nothing cached from `insert_frame_captures` onward" in said
+
+
+@pytest.mark.parametrize(
+    ("source_url", "expected"),
+    [
+        ("https://www.youtube.com/watch?v=abcdefghijk", "abcdefghijk"),
+        ("https://www.youtube.com/watch?v=abcdefghijk&t=95s", "abcdefghijk"),
+        ("https://m.youtube.com/watch?v=abcdefghijk", "abcdefghijk"),
+        ("https://youtu.be/abcdefghijk?t=95", "abcdefghijk"),
+        ("https://www.youtube.com/shorts/abcdefghijk", "abcdefghijk"),
+        ("https://www.youtube.com/embed/abcdefghijk?start=95", "abcdefghijk"),
+        ("https://www.youtube.com/live/abcdefghijk", "abcdefghijk"),
+        ("https://www.youtube.com/@SaturdayNightLive", None),
+        ("https://www.youtube.com/playlist?list=PL123", None),
+        ("https://example.com/watch?v=abcdefghijk", None),
+        ("file:///tmp/episode.mp4", None),
+        (None, None),
+    ],
+)
+def test_youtube_watch_url_drops_the_timestamp(
+    source_url: str | None, expected: str | None
+) -> None:
+    from deep_transcribe.transcribe_commands import youtube_watch_url
+
+    watch_url = youtube_watch_url(source_url)
+    if expected is None:
+        assert watch_url is None
+    else:
+        assert watch_url == f"https://www.youtube.com/watch?v={expected}"
+
+
+PAGE_TITLE = "Hotel Check In & Out - SNL"
+
+
+def _render_page(workspace: Path, source_url: str, thumbnail_url: str, *, minify: bool) -> str:
+    """Export a one-paragraph item through the real page template."""
+    from kash.exec import kash_runtime
+    from kash.model import Format
+    from kash.utils.common.url import Url
+    from kash.workspaces import current_ws
+
+    with kash_runtime(workspace):
+        ws = current_ws()
+        item = Item(
+            type=ItemType.doc,
+            format=Format.md_html,
+            title=PAGE_TITLE,
+            url=Url(source_url),
+            thumbnail_url=Url(thumbnail_url),
+            body="<p>Welcome to the hotel.</p>",
+        )
+        ws.save(item)
+        _, html_path = transcribe_commands.format_results(item, ws.base_dir, no_minify=not minify)
+        return html_path.read_text()
+
+
+def test_the_thumbnail_plays_a_youtube_source_from_the_beginning(tmp_path: Path) -> None:
+    """
+    The thumbnail under the title links to the video with no timestamp, inside the one
+    `.long-text` column, where kash's popover binds YouTube links when the page loads.
+    """
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://youtu.be/abcdefghijk?t=95",
+        "https://img.youtube.com/vi/abcdefghijk/sddefault.jpg",
+        minify=False,
+    )
+
+    link = re.search(r'<a class="dt-thumb-link"[^>]*>.*?</a>', html, flags=re.DOTALL)
+    assert link, "the thumbnail is not wrapped in a link"
+    # The source URL carried a timestamp; the link drops it so the player starts at 0:00.
+    assert re.findall(r'href="([^"]*)"', link[0]) == ["https://www.youtube.com/watch?v=abcdefghijk"]
+    assert (
+        '<img class="thumbnail" src="https://img.youtube.com/vi/abcdefghijk/sddefault.jpg"'
+        in (link[0])
+    )
+    escaped_title = "Hotel Check In &amp; Out - SNL"
+    assert f'aria-label="Play {escaped_title} from the beginning"' in link[0]
+    # The popover titles its header with the link's text, so the title rides along hidden.
+    assert f'<span class="dt-visually-hidden" aria-hidden="true">{escaped_title}</span>' in link[0]
+    assert '<span class="dt-thumb-play" aria-hidden="true"></span>' in link[0]
+    # kash binds `document.querySelector(".long-text")`: there is one, and it holds the link.
+    long_text = list(re.finditer(r'class="[^"]*\blong-text\b', html))
+    assert len(long_text) == 1
+    assert long_text[0].start() < link.start() < html.index('<div class="content">')
+
+    # The link hides with the image when --elements leaves the thumbnail out, and the
+    # play mark stays off paper.
+    assert "body.dt-no-thumbnail .dt-thumb-link" in html
+    print_block = html[html.index("Held out: viewport-bound chrome") :]
+    assert ".dt-thumb-play" in print_block[: print_block.index("display: none !important")]
+
+
+def test_the_thumbnail_link_survives_minification(tmp_path: Path) -> None:
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://www.youtube.com/watch?v=abcdefghijk",
+        "https://img.youtube.com/vi/abcdefghijk/sddefault.jpg",
+        minify=True,
+    )
+
+    link = re.search(r"<a [^>]*\bdt-thumb-link\b[^>]*>", html)
+    assert link
+    assert re.search(r'href="?https://www\.youtube\.com/watch\?v=abcdefghijk[" >]', link[0])
+
+
+def test_a_non_youtube_thumbnail_stays_a_plain_image(tmp_path: Path) -> None:
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://example.com/podcast/episode-12.mp3",
+        "https://example.com/podcast/cover.jpg",
+        minify=False,
+    )
+
+    assert '<img class="thumbnail" src="https://example.com/podcast/cover.jpg"' in html
+    assert 'class="dt-thumb-link"' not in html
+    assert "dt-visually-hidden" not in html.split("</style>")[-1]
+
+
+def test_a_page_off_http_says_why_video_links_leave(tmp_path: Path) -> None:
+    """
+    Any page without an http(s) origin, not only file://, takes the YouTube fallback, and
+    the fallback announces itself in one line that stays off paper. The player iframe gets
+    an explicit referrer policy before kash ever sets its src.
+    """
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://www.youtube.com/watch?v=abcdefghijk",
+        "https://img.youtube.com/vi/abcdefghijk/sddefault.jpg",
+        minify=False,
+    )
+
+    assert (
+        '"Opened from a file: video links open on YouTube. '
+        'Run deep-transcribe with --open to play them in this page."'
+    ) in html
+    assert 'notice.className = "dt-ui dt-file-notice";' in html
+    assert "if (!/^https?:$/.test(window.location.protocol)) enableFileProtocolFallback();" in html
+    assert 'window.location.protocol === "file:") enableFileProtocolFallback' not in html
+    assert 'frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin")' in html
+    print_block = html[html.index("Held out: viewport-bound chrome") :]
+    assert ".dt-file-notice" in print_block[: print_block.index("display: none !important")]
