@@ -32,7 +32,7 @@ runner:
 ```shell
 uvx \
     --exclude-newer-package yt-dlp=2026-11-24T00:00:00Z \
-    --from "deep-transcribe[youtube]==0.3.0" \
+    --from "deep-transcribe[youtube]==0.3.1" \
     deep-transcribe --docs
 ```
 
