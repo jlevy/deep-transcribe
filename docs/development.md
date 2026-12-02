@@ -177,8 +177,7 @@ To refresh the SNL example, rerun the README's Steering the Output command with
 `--pdf docs/examples/snl-hotel-check-in-transcript.pdf`, which writes the page, its
 `.assets/` folder, and the PDF in place.
 The export replaces only an assets folder holding its `deep-transcribe-assets.json`
-marker, and the committed folder predates the marker, so delete
-`docs/examples/snl-hotel-check-in-transcript.assets/` before the first refresh.
+marker, which the committed folder carries.
 Update the two preview PNGs if the page changed.
 The workflow fails if a listed file is missing or any relative link on either page does
 not resolve.
