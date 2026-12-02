@@ -17,11 +17,15 @@ set -euo pipefail
 
 INSTALL_TMP_DIR=""
 INSTALL_STAGING=""
+RECEIPT_STAGING=""
 STACK_INSTALL_ROOT=""
 
 cleanup() {
     if [ -n "$INSTALL_STAGING" ]; then
         rm -f -- "$INSTALL_STAGING"
+    fi
+    if [ -n "$RECEIPT_STAGING" ]; then
+        rm -f -- "$RECEIPT_STAGING"
     fi
     if [ -n "$INSTALL_TMP_DIR" ]; then
         rm -rf -- "$INSTALL_TMP_DIR"
@@ -108,12 +112,13 @@ GH_INSTALL_RECORD="$HOME/.local/bin/.gh.tbd-installed"
 # Whether ~/.local/bin/gh is the regular file this script installed there, unchanged.
 local_gh_is_tbd_install() {
     local target="$HOME/.local/bin/gh" recorded actual
-    if [ -L "$target" ] || [ ! -f "$target" ] || [ ! -f "$GH_INSTALL_RECORD" ]; then
+    if [ -L "$target" ] || [ ! -f "$target" ] || [ -L "$GH_INSTALL_RECORD" ] \
+        || [ ! -f "$GH_INSTALL_RECORD" ]; then
         return 1
     fi
     recorded=$(head -n 1 -- "$GH_INSTALL_RECORD" 2>/dev/null) || return 1
     actual=$(file_sha256 "$target" 2>/dev/null) || return 1
-    [ -n "$recorded" ] && [ "$recorded" = "$actual" ]
+    [[ "$recorded" =~ ^[[:xdigit:]]{64}$ ]] && [ "$recorded" = "$actual" ]
 }
 
 # Keep a timestamped backup of an existing ~/.local/bin/gh before the pinned build takes
@@ -124,7 +129,8 @@ local_gh_is_tbd_install() {
 # rename cannot replace, is moved aside. The copy this script installed earlier needs
 # no backup. Refuses (returns 1) rather than overwrite when no free backup name exists.
 backup_existing_local_gh() {
-    local target="$HOME/.local/bin/gh" stamp backup reservation suffix=0 status=0
+    local target="$HOME/.local/bin/gh" stamp backup reservation was_directory=0
+    local suffix=0 status=0
     if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         return 0
     fi
@@ -151,6 +157,7 @@ backup_existing_local_gh() {
         backup="${target}.backup-${stamp}-${suffix}"
     done
     if [ -d "$target" ]; then
+        was_directory=1
         mv -- "$target" "$backup" || status=$?
     elif [ -L "$target" ]; then
         cp -P -- "$target" "$backup" || status=$?
@@ -162,7 +169,12 @@ backup_existing_local_gh() {
         return "$status"
     fi
     echo "[gh] Backed up the existing ${target} to ${backup}"
-    echo "[gh] To restore it: mv -f \"${backup}\" \"${target}\""
+    if [ "$was_directory" = "1" ]; then
+        printf '[gh] To restore it: gh_recovery=$(mktemp -d %q) && mv -- %q "$gh_recovery/gh" && mv -- %q %q\n' \
+            "${target}.recovery.XXXXXX" "$target" "$backup" "$target"
+    else
+        printf '[gh] To restore it: mv -f -- %q %q\n' "$backup" "$target"
+    fi
 }
 
 # Compare dotted versions without sort -V (absent on stock macOS) or python.
@@ -186,7 +198,10 @@ version_ge() {
 
 # `gh --version` prints "gh version 2.97.0 (2026-07-31)" on its first line.
 installed_gh_version() {
-    "$1" --version 2>/dev/null | awk 'NR==1 {print $3}'
+    local output
+    output=$("$1" --version 2>/dev/null) || return 0
+    printf '%s\n' "$output" \
+        | awk 'NR==1 && $1 == "gh" && $2 == "version" && $3 ~ /^[0-9]+\.[0-9]+\.[0-9]+(-[[:alnum:].-]+)?$/ {print $3}'
 }
 
 # What installing the pinned build does to an existing gh. The destination,
@@ -209,6 +224,7 @@ existing_gh_disposition() {
 # fails to apply on exactly the machines that need it.
 
 NEED_INSTALL=0
+GH_PATH=""
 if command -v gh &> /dev/null; then
     GH_PATH="$(command -v gh)"
     GH_CURRENT="$(installed_gh_version "$GH_PATH")"
@@ -231,6 +247,35 @@ else
     fi
     NEED_INSTALL=1
 fi
+
+# Reuse an unchanged, receipted local pin when an older PATH entry shadows it.
+# Select gh explicitly rather than moving unrelated tools ahead of the session PATH.
+if [ "$NEED_INSTALL" = "1" ] && local_gh_is_tbd_install; then
+    GH_LOCAL_VERSION=$(installed_gh_version "$HOME/.local/bin/gh")
+    if [ -n "$GH_LOCAL_VERSION" ] && version_ge "$GH_LOCAL_VERSION" "$GH_MIN_VERSION"; then
+        GH_PATH="$HOME/.local/bin/gh"
+        NEED_INSTALL=0
+        echo "[gh] Using verified local CLI at ${GH_PATH} (v${GH_LOCAL_VERSION})"
+    fi
+fi
+GH_BIN="$GH_PATH"
+
+# Git Bash can run this hook, but the Unix installer has no reviewed Windows asset.
+# A provisioned compatible gh can still authenticate; missing/old gh gets a quiet,
+# actionable no-mutation path instead of a failing download on every startup.
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+        if [ "$NEED_INSTALL" = "1" ]; then
+            echo "[gh] Install GitHub CLI v${GH_MIN_VERSION} or newer for Windows from https://cli.github.com/"
+            echo "[gh] Put gh.exe on PATH and restart the session; automatic Windows installation is unavailable."
+            exit 0
+        fi
+        if [ "$WITH_STACK" = "1" ]; then
+            echo "[gh] Automatic gh-stack installation is unavailable on Windows; using provisioned gh only."
+            WITH_STACK=0
+        fi
+        ;;
+esac
 
 if [ "$NEED_INSTALL" = "1" ]; then
 
@@ -299,39 +344,53 @@ if [ "$NEED_INSTALL" = "1" ]; then
     INSTALL_STAGING=$(mktemp "$HOME/.local/bin/.gh.XXXXXX")
     cp "${EXTRACT_DIR}/bin/gh" "$INSTALL_STAGING"
     chmod +x "$INSTALL_STAGING"
+    # Hash the verified staged bytes before publication. Never redirect into an
+    # existing receipt inode: it could be linked to an unrelated user file.
+    INSTALL_DIGEST=$(file_sha256 "$INSTALL_STAGING")
+    [[ "$INSTALL_DIGEST" =~ ^[[:xdigit:]]{64}$ ]] || exit 1
+    if [ -d "$GH_INSTALL_RECORD" ]; then
+        echo "[gh] ERROR: installation receipt is a directory; refusing to replace it"
+        exit 1
+    fi
+    if command -v node &> /dev/null; then
+        RECEIPT_STAGING=$(mktemp "${GH_INSTALL_RECORD}.XXXXXX")
+        printf '%s\n' "$INSTALL_DIGEST" > "$RECEIPT_STAGING"
+        chmod 600 "$RECEIPT_STAGING"
+    else
+        echo "[gh] WARNING: node is unavailable; preserving the prior installation receipt"
+    fi
     backup_existing_local_gh
     mv -f "$INSTALL_STAGING" "$HOME/.local/bin/gh"
     INSTALL_STAGING=""
-    file_sha256 "$HOME/.local/bin/gh" > "$GH_INSTALL_RECORD" || rm -f -- "$GH_INSTALL_RECORD"
+    if [ -n "$RECEIPT_STAGING" ]; then
+        # Native rename replaces the entry itself, including links, and rejects a
+        # directory even if it appears concurrently. Portable mv can nest the staging
+        # file in a directory instead. Node is already required by the tbd hooks.
+        node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' \
+            "$RECEIPT_STAGING" "$GH_INSTALL_RECORD"
+        RECEIPT_STAGING=""
+    fi
+    GH_BIN="$HOME/.local/bin/gh"
 
     echo "[gh] Installed to $HOME/.local/bin/gh"
 fi
 
-# Verify gh is now in PATH. Clear bash's command lookup cache first, otherwise a
-# freshly installed binary can be masked by the path resolved earlier in this shell.
-hash -r 2>/dev/null || true
-if ! command -v gh &> /dev/null; then
-    echo "[gh] ERROR: gh CLI still not found in PATH after installation"
-    echo "[gh] Ensure ~/.local/bin is in your PATH"
+# Validate the selected executable before any authentication or extension command.
+# A repaired local pin remains selected even when an older system gh leads PATH.
+GH_RESOLVED_VERSION="$(installed_gh_version "$GH_BIN")"
+if [ -z "$GH_RESOLVED_VERSION" ]; then
+    echo "[gh] ERROR: CLI at ${GH_BIN} does not report a usable version after installation."
     exit 1
 fi
-
-# Confirm the gh that PATH actually resolves meets the floor. An older gh earlier in
-# PATH would otherwise shadow the pinned build we just installed.
-GH_RESOLVED="$(command -v gh)"
-GH_RESOLVED_VERSION="$(installed_gh_version "$GH_RESOLVED")"
-if [ -n "$GH_RESOLVED_VERSION" ] && ! version_ge "$GH_RESOLVED_VERSION" "$GH_MIN_VERSION"; then
-    echo "[gh] WARNING: PATH resolves gh to ${GH_RESOLVED} (v${GH_RESOLVED_VERSION}),"
-    echo "[gh] which is below the required v${GH_MIN_VERSION}. The pinned build is at"
-    echo "[gh] $HOME/.local/bin/gh — put ~/.local/bin ahead of ${GH_RESOLVED%/gh} in PATH."
-    echo "[gh] Older gh versions leak part of the auth token via 'gh auth status' and do"
-    echo "[gh] not neutralize terminal escape sequences in 'gh api'/'gh pr diff' output."
+if ! version_ge "$GH_RESOLVED_VERSION" "$GH_MIN_VERSION"; then
+    echo "[gh] ERROR: CLI at ${GH_BIN} is below the required v${GH_MIN_VERSION}."
+    exit 1
 fi
 
 # Check authentication status
 if [ -n "${GH_TOKEN:-}" ]; then
     # GH_TOKEN is set, verify it works
-    if gh auth status &> /dev/null; then
+    if "$GH_BIN" auth status &> /dev/null; then
         echo "[gh] Authenticated successfully"
     else
         # A failed check does NOT prove the token is bad. In proxied remote
@@ -342,7 +401,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
         # channel (proxy bypassed for GitHub hosts only) before concluding.
         NP="$(github_no_proxy)"
         if [ -n "${HTTPS_PROXY:-}${https_proxy:-}" ] \
-            && NO_PROXY="$NP" no_proxy="$NP" run_bounded gh auth status &> /dev/null; then
+            && NO_PROXY="$NP" no_proxy="$NP" run_bounded "$GH_BIN" auth status &> /dev/null; then
             echo "[gh] GH_TOKEN is VALID, but this session's proxy intercepts GitHub API calls"
             echo "[gh] ('gh auth status' fails through the proxy and misreports the token as invalid)."
             echo "[gh] To use gh in this session, bypass the proxy for GitHub hosts only"
@@ -373,7 +432,7 @@ if [ -n "${GH_TOKEN:-}" ]; then
             echo "[gh] Diagnosis: tbd shortcut setup-github-cli (Proxied Remote Sessions)"
         fi
     fi
-elif gh auth status &> /dev/null; then
+elif "$GH_BIN" auth status &> /dev/null; then
     # No GH_TOKEN, but gh is authenticated another way (keyring after `gh auth login`,
     # or a host config). That is a fully working setup; saying "not set" here reads as a
     # problem on a healthy machine, so report what is actually true.
@@ -462,7 +521,7 @@ gh_stack_extension_executable() {
 # Require the complete identity that gh itself reports, not a substring such as
 # "gh stack" that a same-command extension from another owner or version can satisfy.
 gh_stack_extension_list_matches() {
-    gh extension list 2>/dev/null \
+    "$GH_BIN" extension list 2>/dev/null \
         | awk -F "$(printf '\t')" \
             -v expected_repo="$GH_STACK_REPO" \
             -v expected_version="$GH_STACK_VERSION" '
@@ -475,7 +534,7 @@ gh_stack_extension_list_matches() {
 }
 
 gh_stack_command_present() {
-    gh extension list 2>/dev/null \
+    "$GH_BIN" extension list 2>/dev/null \
         | awk -F "$(printf '\t')" '
             $1 == "gh stack" { found = 1 }
             END { exit(found ? 0 : 1) }
@@ -508,25 +567,17 @@ gh_stack_extension_identity_matches() {
 }
 
 # Make an unverified same-command extension undispatchable before any network request.
-# `gh extension remove` is the normal path. The rename is a recoverable fallback for a
-# damaged or adversarial manifest that gh cannot remove itself.
+# Quarantine the canonical directory so a failed refresh leaves a recoverable copy.
 disable_gh_stack_extension() {
     local executable extension_dir quarantine
     executable=$(gh_stack_extension_executable)
     extension_dir=${executable%/*}
 
-    if gh_stack_command_present; then
-        gh extension remove stack 2>&1 | sed 's/^/[gh]   /' || true
-    fi
-
-    # Also inspect the canonical directory: a damaged manifest can make
-    # `gh extension list` fail even though gh can still discover the command by name.
     if [ -e "$extension_dir" ] || [ -L "$extension_dir" ]; then
-        quarantine=$(mktemp -d "${extension_dir}.unverified.XXXXXX") || return 1
+        quarantine=$(mktemp -d "${extension_dir%/*}/../.tbd-gh-stack-unverified.XXXXXX") || return 1
         rmdir "$quarantine" || return 1
-        if mv "$extension_dir" "$quarantine"; then
-            echo "[gh] Quarantined an unverified gh-stack extension at ${quarantine}"
-        fi
+        mv "$extension_dir" "$quarantine" || return 1
+        echo "[gh] Quarantined an unverified gh-stack extension at ${quarantine}"
     fi
     ! gh_stack_command_present \
         && [ ! -e "$extension_dir" ] \
@@ -612,7 +663,7 @@ install_verified_gh_stack_extension() {
     # gh owns the manifest format, but its unchecked download stays isolated. A crash
     # anywhere before the final directory rename leaves no canonical `gh stack` command.
     XDG_DATA_HOME="$STACK_INSTALL_ROOT" \
-        gh extension install "$GH_STACK_REPO" --pin "$GH_STACK_VERSION" --force 2>&1 \
+        "$GH_BIN" extension install "$GH_STACK_REPO" --pin "$GH_STACK_VERSION" --force 2>&1 \
         | sed 's/^/[gh]   /' || return 1
     staged_executable=$(gh_stack_extension_executable_for_data_home "$STACK_INSTALL_ROOT")
     staged_dir=${staged_executable%/*}
@@ -677,7 +728,7 @@ install_verified_gh_stack_extension() {
     else
         sha256_matches "$canonical_executable" "$expected" || return 1
     fi
-    version_output=$(gh stack --version 2>/dev/null) || return 1
+    version_output=$("$GH_BIN" stack --version 2>/dev/null) || return 1
     [ "$version_output" = "gh stack version ${GH_STACK_VERSION#v}" ] || return 1
 
     echo "[gh] Installed ${GH_STACK_REPO} extension (${GH_STACK_VERSION}; SHA-256 verified)"
@@ -695,7 +746,7 @@ GH_SKILL_AGENT="${GH_SKILL_AGENT:-claude-code}"
 # come from another source or revision and `gh skill install` exit status cannot be
 # trusted (see below).
 gh_stack_skill_present() {
-    gh skill list --agent "$GH_SKILL_AGENT" \
+    "$GH_BIN" skill list --agent "$GH_SKILL_AGENT" \
         --json skillName,sourceURL,scope,version,pinned,agentHosts \
         --template '{{range .}}{{printf "%s\t%s\t%s\t%s\t%t\t" .skillName .sourceURL .scope .version .pinned}}{{range .agentHosts}}{{printf "%s," .}}{{end}}{{printf "\n"}}{{end}}' \
         2>/dev/null \
@@ -755,7 +806,7 @@ if [ "$WITH_STACK" = "1" ]; then
         if gh_stack_skill_present; then
             echo "[gh] gh-stack agent skill already installed"
         else
-            gh skill install "$GH_STACK_REPO" gh-stack --pin "$GH_STACK_SKILL_SHA" \
+            "$GH_BIN" skill install "$GH_STACK_REPO" gh-stack --pin "$GH_STACK_SKILL_SHA" \
                 --agent "$GH_SKILL_AGENT" --scope user --force 2>&1 | sed 's/^/[gh]   /' || true
             if gh_stack_skill_present; then
                 echo "[gh] Installed the gh-stack agent skill (${GH_SKILL_AGENT}, user scope)"

@@ -71,8 +71,42 @@ const SHELL_VALUE_OPTIONS = new Set(["+O", "+o", "-O", "-o", "--init-file", "--r
 const MAX_NESTING = 4;
 const TEXT_PUSH = /(?:^|[\n;&|(){}])\s*git\s+push(?:\s|$)/u;
 
+// Read a here-document delimiter with shell quote removal, without expanding it.
+function heredocAt(command, start) {
+  let index = start + 2;
+  const stripTabs = command[index] === "-";
+  if (stripTabs) index++;
+  while (/[ \t]/u.test(command[index] ?? "")) index++;
+  let delimiter = "";
+  let quote = "";
+  let started = false;
+  for (; index < command.length; index++) {
+    const char = command[index];
+    if (quote !== "") {
+      if (char === quote) quote = "";
+      else if (quote === "\"" && char === "\\" && /[\\"$`\n]/u.test(command[index + 1] ?? "")) {
+        const next = command[++index];
+        if (next !== "\n") delimiter += next;
+      } else delimiter += char;
+    } else if (char === "\"" || char === SINGLE_QUOTE) {
+      quote = char;
+      started = true;
+    } else if (char === "\\" && index + 1 < command.length) {
+      const next = command[++index];
+      if (next !== "\n") { delimiter += next; started = true; }
+    } else if (/\s/u.test(char) || SEPARATORS.has(char) || char === "<" || char === ">") {
+      break;
+    } else {
+      delimiter += char;
+      started = true;
+    }
+  }
+  return { delimiter, stripTabs, end: index, valid: started && quote === "" };
+}
+
 function tokenize(command) {
   const tokens = [];
+  const heredocs = [];
   let word = "";
   let quote = "";
   let escaped = false;
@@ -80,7 +114,8 @@ function tokenize(command) {
     if (word !== "") tokens.push(word);
     word = "";
   };
-  for (const char of command) {
+  for (let index = 0; index < command.length; index++) {
+    const char = command[index];
     if (escaped) {
       if (char !== "\n") word += char;
       escaped = false;
@@ -92,9 +127,35 @@ function tokenize(command) {
       escaped = true;
     } else if (char === "\"" || char === SINGLE_QUOTE) {
       quote = char;
+    } else if (char === "#" && word === "") {
+      // A commented delimiter must not consume the next real command as a body.
+      const newline = command.indexOf("\n", index);
+      index = newline === -1 ? command.length : newline - 1;
+    } else if (command.startsWith("<<<", index)) {
+      flush();
+      index += 2;
+    } else if (command.startsWith("<<", index)) {
+      flush();
+      const heredoc = heredocAt(command, index);
+      if (heredoc.valid) heredocs.push(heredoc);
+      index = heredoc.end - 1;
     } else if (SEPARATORS.has(char)) {
       flush();
       tokens.push(null);
+      if (char === "\n") {
+        let bodyStart = index + 1;
+        for (const heredoc of heredocs.splice(0)) {
+          while (bodyStart < command.length) {
+            let lineEnd = command.indexOf("\n", bodyStart);
+            if (lineEnd === -1) lineEnd = command.length;
+            let line = command.slice(bodyStart, lineEnd);
+            if (heredoc.stripTabs) line = line.replace(/^\t+/u, "");
+            bodyStart = Math.min(lineEnd + 1, command.length);
+            if (line === heredoc.delimiter) break;
+          }
+        }
+        index = bodyStart - 1;
+      }
     } else if (/\s/u.test(char)) {
       flush();
     } else {
