@@ -39,7 +39,7 @@ captures in just over four minutes.
 | [Watch the video][example-video] | [View the PDF][example-pdf] |
 
 [example-video]: https://www.youtube.com/watch?v=kq9Q9-U0vrc
-[example-pdf]: docs/examples/snl-hotel-check-in-transcript.pdf
+[example-pdf]: https://cdn.jsdelivr.net/gh/jlevy/deep-transcribe@main/docs/examples/snl-hotel-check-in-transcript.pdf
 
 A URL is enough to start:
 
