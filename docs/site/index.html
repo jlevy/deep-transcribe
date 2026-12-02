@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Deep Transcribe Examples</title>
+  <meta name="description" content="Published example outputs from Deep Transcribe: an interactive HTML transcript and a print PDF.">
+  <style>
+    :root {
+      --bg: #fbfaf8;
+      --surface: #ffffff;
+      --text: #1f2328;
+      --muted: #59636e;
+      --border: #d8dee4;
+      --link: #0b5cad;
+      --code-bg: #f2f1ee;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111315;
+        --surface: #1a1d21;
+        --text: #e6e8eb;
+        --muted: #9aa4af;
+        --border: #30363d;
+        --link: #6cb6ff;
+        --code-bg: #22262b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main, footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
+    header { padding-top: 3rem; }
+    h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 0.5rem; }
+    h2 { font-size: 1.3rem; margin: 0 0 0.4rem; }
+    p { margin: 0 0 1rem; }
+    .lede { color: var(--muted); font-size: 1.1rem; }
+    a { color: var(--link); }
+    .card {
+      margin: 2rem 0;
+      padding: 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .formats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1.25rem 0;
+    }
+    .formats figure { margin: 0; text-align: center; }
+    .formats img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 5;
+      object-fit: cover;
+      object-position: top;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+    }
+    .formats figcaption { margin-top: 0.5rem; }
+    .formats figcaption a { font-weight: 600; }
+    pre {
+      margin: 0.5rem 0 0;
+      padding: 0.75rem 1rem;
+      overflow-x: auto;
+      background: var(--code-bg);
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .label { margin: 0; color: var(--muted); font-size: 0.9rem; }
+    footer {
+      padding-top: 1rem;
+      padding-bottom: 3rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    @media (max-width: 40rem) {
+      .formats { grid-template-columns: minmax(0, 1fr); }
+      .formats img { max-width: 20rem; margin: 0 auto; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Deep Transcribe Examples</h1>
+      <p class="lede">Deep Transcribe turns a YouTube URL or a local audio or video file into a
+        formatted, annotated transcript with speakers, sections, timestamps, and video
+        frames.</p>
+    </header>
+
+    <section class="card" aria-labelledby="snl-title">
+      <h2 id="snl-title">Hotel Check In (SNL)</h2>
+      <p>A Saturday Night Live sketch, just over four minutes long, with several speaking
+        roles, short interjections, and scene changes.</p>
+      <div class="formats">
+        <figure>
+          <a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">
+            <img src="https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg"
+              alt="Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch">
+          </a>
+          <figcaption><a href="https://www.youtube.com/watch?v=kq9Q9-U0vrc">Original video</a></figcaption>
+        </figure>
+        <figure>
+          <a href="examples/snl-hotel-check-in-transcript.html">
+            <img src="examples/snl-hotel-check-in-html-preview.png"
+              alt="Interactive transcript page with outline, timeline, and timestamped dialogue">
+          </a>
+          <figcaption><a href="examples/snl-hotel-check-in-transcript.html">Interactive HTML</a></figcaption>
+        </figure>
+        <figure>
+          <a href="examples/snl-hotel-check-in-transcript.pdf">
+            <img src="examples/snl-hotel-check-in-transcript-preview.png"
+              alt="Transcript PDF with timestamped frames beside the dialogue">
+          </a>
+          <figcaption><a href="examples/snl-hotel-check-in-transcript.pdf">Print PDF</a></figcaption>
+        </figure>
+      </div>
+      <p class="label">Made with this command, which names the five speaking roles so the
+        speakers are separated correctly:</p>
+      <pre><code>uvx "deep-transcribe[youtube]" \
+    --workspace ./snl-hotel-output \
+    --annotated \
+    --title "Hotel Check In — SNL" \
+    --context "This is the Saturday Night Live sketch Hotel Check In. The five speaking roles are Mr. Adams (Mikey Day), the Front Desk Employee (Kumail Nanjiani), the Government Representative (Beck Bennett), and two unnamed Room 904 Guests (Chris Redd and Leslie Jones). Label the unnamed roles Room 904 Guest (Chris Redd) and Room 904 Guest (Leslie Jones)." \
+    --instructions "Write two short synopsis paragraphs. In the first, identify the SNL sketch and name all five performers with their roles. In the second, explain how the escalating hotel sales pitches drive the joke. Give every outline section exactly two concise bullets." \
+    --key-term "Mr. Adams" \
+    --key-term "Chatsworth Marriott Experience" \
+    --key-term "Stargazer Lounge" \
+    --key-term "North Korea" \
+    "https://www.youtube.com/watch?v=kq9Q9-U0vrc"</code></pre>
+    </section>
+  </main>
+
+  <footer>
+    <p>Source on <a href="https://github.com/jlevy/deep-transcribe">GitHub</a>.
+      Install from <a href="https://pypi.org/project/deep-transcribe/">PyPI</a>.</p>
+  </footer>
+</body>
+</html>

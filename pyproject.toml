@@ -264,7 +264,8 @@ reportUnknownVariableType = false
 [tool.codespell]
 # Add here as needed:
 # ignore-words-list = "foo,bar"
-# skip = "foo.py,bar.py"
+# Published example outputs are generated binaries and minified pages, not prose.
+skip = "*.pdf,*.png,*.jpg,docs/examples/*.html,docs/examples/*.assets"
 
 [tool.pytest.ini_options]
 # Delete a passing run's temp files when it ends; keep only failing tests'.

@@ -33,13 +33,18 @@ short interjections, repeated hotel terminology, running joke, and scene changes
 exercise speaker correction, key terms, summaries, outlines, timestamps, and frame
 captures in just over four minutes.
 
-| Source Video | Formatted Transcript |
-| :---: | :---: |
-| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Hotel Check In transcript page with timestamped frames beside the dialogue](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
-| [Watch the video][example-video] | [View the PDF][example-pdf] |
+| Original Video | Interactive HTML | Print PDF |
+| :---: | :---: | :---: |
+| [![Mikey Day and Kumail Nanjiani in the SNL Hotel Check In sketch](https://img.youtube.com/vi/kq9Q9-U0vrc/maxresdefault.jpg)][example-video] | [![Hotel Check In interactive transcript page with outline, timeline, and timestamped dialogue](docs/examples/snl-hotel-check-in-html-preview.png)][example-html] | [![Hotel Check In transcript PDF with timestamped frames beside the dialogue](docs/examples/snl-hotel-check-in-transcript-preview.png)][example-pdf] |
+| [Watch on YouTube][example-video] | [Open the HTML transcript][example-html] | [Open the PDF][example-pdf] |
 
 [example-video]: https://www.youtube.com/watch?v=kq9Q9-U0vrc
-[example-pdf]: docs/examples/snl-hotel-check-in-transcript.pdf
+[example-html]: https://jlevy.github.io/deep-transcribe/examples/snl-hotel-check-in-transcript.html
+[example-pdf]: https://jlevy.github.io/deep-transcribe/examples/snl-hotel-check-in-transcript.pdf
+
+The HTML and PDF are hosted on the project's
+[GitHub Pages site](https://jlevy.github.io/deep-transcribe/), so both open directly in
+the browser.
 
 A URL is enough to start:
 

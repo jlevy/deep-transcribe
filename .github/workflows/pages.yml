@@ -1,0 +1,105 @@
+# Publishes the homepage in docs/site/ and the example outputs in docs/examples/ to
+# GitHub Pages, which serves the HTML and PDF with their proper content types.
+
+name: Publish Examples
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - docs/site/**
+      - docs/examples/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout (official GitHub action)
+        # Pinned to a full commit SHA (see supply-chain notes in
+        # docs/development.md); bump deliberately when updating.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Stage the homepage and example outputs
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import unquote
+          import re
+          import shutil
+
+          site_source = Path("docs/site")
+          examples_source = Path("docs/examples")
+          site = Path("_site")
+          examples = site / "examples"
+          name = "snl-hotel-check-in-transcript"
+
+          for source in (site_source, examples_source):
+              assert source.is_dir(), source
+              links = [path for path in source.rglob("*") if path.is_symlink()]
+              assert not links, links
+
+          # lex-501/ holds recipe inputs, not published output.
+          shutil.copytree(site_source, site)
+          shutil.copytree(
+              examples_source, examples, ignore=shutil.ignore_patterns("lex-501", "*.md")
+          )
+          hidden = list(site.rglob(".*"))
+          assert not hidden, hidden
+          (site / ".nojekyll").write_text("", encoding="utf-8")
+
+          assert (site / "index.html").is_file()
+          assert (examples / f"{name}.pdf").is_file()
+
+          # The interactive HTML is optional until committed; once present, every
+          # frame it references must be published beside it.
+          if (examples_source / f"{name}.html").exists():
+              page = examples / f"{name}.html"
+              assert page.is_file(), page
+              html = page.read_text(encoding="utf-8")
+              refs = {
+                  unquote(ref).removeprefix("./")
+                  for ref in re.findall(r"""(?:src|href)=["']([^"'#?]+)""", html)
+              }
+              asset_refs = sorted(ref for ref in refs if ref.startswith(f"{name}.assets/"))
+              assert asset_refs, f"{page} references no files in {name}.assets/"
+              missing = [ref for ref in asset_refs if not (examples / ref).is_file()]
+              assert not missing, missing
+              print(f"{page}: {len(asset_refs)} asset references resolve")
+
+          for path in sorted(site.rglob("*")):
+              if path.is_file():
+                  print(path)
+          PY
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+          # Ship .nojekyll; the staging step allows no other dotfile.
+          include-hidden-files: true
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
