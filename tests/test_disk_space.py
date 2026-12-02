@@ -233,6 +233,7 @@ def test_frame_capture_stops_before_writing_the_first_jpg(
     from kash.exec import kash_runtime
     from kash.kits.media.actions.transcribe import insert_frame_captures as frame_module
     from kash.model import Format, Item, ItemType
+    from kash.utils.common.url import Url
     from kash.workspaces import current_ws
 
     def unreachable(*_args: object, **_kwargs: object) -> Item:
@@ -241,16 +242,21 @@ def test_frame_capture_stops_before_writing_the_first_jpg(
     monkeypatch.setattr(frame_module, "insert_frame_captures", unreachable)
 
     workspace_path = _own_workspace(tmp_path)
-    item = Item(
-        type=ItemType.doc,
-        format=Format.md_html,
-        title="A recording",
-        body="A paragraph. <span data-timestamp='4.56' />\n",
+    source = Item(
+        type=ItemType.resource, format=Format.url, url=Url((tmp_path / "recording.mp4").as_uri())
     )
-
     asked: list[Path] = []
     with kash_runtime(workspace_path):
-        base_dir = current_ws().base_dir
+        workspace = current_ws()
+        workspace.save(source)
+        item = source.derived_copy(
+            type=ItemType.doc,
+            format=Format.md_html,
+            title="A recording",
+            body="A paragraph. <span data-timestamp='4.56' />\n",
+        )
+        workspace.save(item)
+        base_dir = workspace.base_dir
         assert base_dir.resolve() == workspace_path.resolve(), (
             f"the runtime used workspace {base_dir}, not {workspace_path}"
         )

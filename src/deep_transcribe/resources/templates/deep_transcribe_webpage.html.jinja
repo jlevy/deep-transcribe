@@ -70,11 +70,8 @@
     font-size: 9pt;
   }
 
-  .long-text p:has(> .frame-capture) {
-    break-inside: avoid;
-  }
-
   @page {
+    margin: 0.7in 0.82in 0.72in;
     /* Chrome ignores `margin` on page margin boxes, so `vertical-align` plus a tall
        line box is the only way to place the footer. Both boxes take the same font
        size so the note and the page number share one baseline. */
@@ -105,6 +102,7 @@
 {% include "components/dt_rail.js.jinja" %}
 {% include "components/dt_stats.js.jinja" %}
 {% include "components/dt_frames.js.jinja" %}
+{% include "components/dt_print.js.jinja" %}
 {% include "components/dt_concepts.js.jinja" %}
 </script>
 {% endblock scripts_extra %}

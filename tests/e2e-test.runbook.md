@@ -327,7 +327,7 @@ from kash.llm_utils import LLMName, llm_completion
 from kash.run import kash_init
 
 kash_init()
-for model in ("claude-fable-5", "gpt-5.6-sol"):
+for model in ("claude-opus-5-5", "gpt-6.2-sol"):
     result = llm_completion(
         LLMName(model),
         messages=[{"role": "user", "content": "Reply with exactly OK."}],
@@ -352,8 +352,8 @@ uv run --locked deep-transcribe \
     "$DEEP_TRANSCRIBE_E2E_URL"
 ```
 
-Confirm the log records `claude-haiku-4-5-20251001` for speaker identification and
-formatting and `claude-sonnet-5` for summaries and descriptions.
+Confirm the log records `claude-haiku-5-5` for speaker identification and
+formatting and `claude-sonnet-5-5` for summaries and descriptions.
 It must contain no provider authentication, unsupported-model, or malformed-output
 error.
 
@@ -374,8 +374,8 @@ uv run --locked deep-transcribe \
     "$DEEP_TRANSCRIBE_E2E_URL"
 ```
 
-Confirm the log records `gpt-5.6-luna` for speaker identification and formatting and
-`gpt-5.6-terra` for summaries and descriptions.
+Confirm the log records `gpt-6-luna` for speaker identification and formatting and
+`gpt-6.1-terra` for summaries and descriptions.
 It must contain no provider authentication, unsupported-model, or malformed-output
 error.
 
@@ -493,7 +493,8 @@ Verify in a desktop browser wider than 1450 px unless a step says otherwise.
    Summary, the Timeline overview (no reading marker), the Speakers table with its
    colored bars, outline time chips, Concepts with per-concept mention times and
    typed relations as printed lines, and Claims — while the rail, connectors,
-   tooltips, and selection states are held out and frames return inline.
+   tooltips, and selection states are hidden. Frames float to the right of the
+   transcript and show a small time label in their lower-right corner.
    Charts must print at full text size (they re-render at the print width), and
    no visual may split awkwardly across a page break.
 10. With reduced motion enabled in the OS, rail clicks must jump without smooth

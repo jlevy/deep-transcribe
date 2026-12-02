@@ -1126,12 +1126,49 @@ body.yt-open #dt-rail {
     color: var(--dt-text) !important;
   }
 
-  /* Frames print inline; gutter placement is screen-only. */
+  .long-text .original p:has(> .dt-print-frame) {
+    break-inside: avoid;
+  }
+
+  .dt-print-frame {
+    float: right;
+    clear: right;
+    display: block;
+    position: relative;
+    width: 30%;
+    max-width: 2in;
+    margin: 0.1em 0 0.5em 16pt;
+    break-inside: avoid;
+    line-height: 0;
+  }
+
+  body .long-text .dt-print-frame > img.frame-capture,
   body.dt-frames-gutter .long-text img.frame-capture {
     position: static !important;
-    width: auto !important;
     box-shadow: none !important;
     transform: none !important;
+  }
+
+  body .long-text .dt-print-frame > img.frame-capture {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+  }
+
+  .dt-print-frame-time {
+    position: absolute;
+    right: 3pt;
+    bottom: 3pt;
+    padding: 1.5pt 3pt;
+    border-radius: var(--dt-radius);
+    background: var(--dt-print-stamp-bg);
+    color: var(--dt-print-stamp-fg);
+    font-family: var(--font-sans);
+    font-size: 9pt;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    print-color-adjust: exact;
   }
 
   /* Transient selection state never prints. */
@@ -1177,14 +1214,14 @@ body.yt-open #dt-rail {
 
   /* A heading never ends a page alone. */
   .dt-panel-title,
+  .dt-transcript-heading,
   .long-text .original h2,
   strong.dt-speaker-label {
     break-after: avoid;
   }
 
-  /* The transcript is the document's second half; start it fresh. */
-  .dt-transcript-heading {
-    break-before: page;
+  .long-text .original h2 {
+    clear: right;
   }
 
   /* No single stranded line at a page boundary. */

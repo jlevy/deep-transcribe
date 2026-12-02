@@ -55,7 +55,7 @@ def missing_api_keys(options: TranscribeOptions, workspace_root: Path) -> list[M
             )
         )
     if _llm_stages_enabled(options):
-        provider, _ws = get_model_profile(workspace_root)
+        provider, _ws = get_model_profile(workspace_root, include_previous=True)
         if provider is not None:
             var, console_url = _LLM_KEY_BY_PROVIDER[provider]
             if not os.environ.get(var):

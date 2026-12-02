@@ -25,6 +25,7 @@ from deep_transcribe.disk_space import (
     check_frame_capture_space,
     source_duration,
 )
+from deep_transcribe.model_profiles import ModelProvider, set_model_profile
 from deep_transcribe.transcribe_options import PIPELINE_STAGE_ORDER, TranscribeOptions
 from deep_transcribe.transcription_metadata import (
     TranscriptionMetadata,
@@ -275,6 +276,37 @@ def transcribe_with_options(
     )
 
 
+def _capture_video_frames(result: Item) -> Item:
+    """Add frames when the upstream media cache has a video track."""
+    from kash.kits.media.actions.transcribe.insert_frame_captures import insert_frame_captures
+    from kash.media_base.media_services import get_media_services
+    from kash.model.media_model import MediaUrlType
+    from kash.utils.common.url_slice import parse_url_slice
+    from kash.utils.file_utils.file_formats_model import MediaType
+    from kash.web_content.file_cache_utils import cache_resource
+    from kash.workspaces import current_ws
+    from kash.workspaces.source_items import find_upstream_resource
+
+    source = find_upstream_resource(result)
+    if is_audio_resource(source):
+        return result
+    if source.url:
+        base_url, _ = parse_url_slice(source.url)
+        for service in get_media_services():
+            _, kind = service.canonicalize_and_type(base_url)
+            if kind is MediaUrlType.audio:
+                return result
+            if kind is not None:
+                break
+
+    # The media cache can fetch a video if its cached copy has been removed. Check
+    # free space before that lookup as well as before writing the frame images.
+    check_frame_capture_space(current_ws().base_dir)
+    if MediaType.video not in cache_resource(source):
+        return result
+    return _thin_frame_captures(insert_frame_captures(result))
+
+
 def _process_transcript(
     result: Item,
     options: TranscribeOptions,
@@ -288,7 +320,6 @@ def _process_transcript(
     from kash.kits.docs.actions.text.insert_section_headings import insert_section_headings
     from kash.kits.docs.actions.text.research_paras import research_paras
     from kash.kits.media.actions.transcribe.backfill_timestamps import backfill_timestamps
-    from kash.kits.media.actions.transcribe.insert_frame_captures import insert_frame_captures
 
     from deep_transcribe.chapter_headings import (
         demote_model_headings,
@@ -380,15 +411,7 @@ def _process_transcript(
         result = add_transcript_description(result)
 
     if options.insert_frame_captures:
-        from kash.workspaces import current_ws
-
-        # Frames land in the step's sidematter inside the workspace, and the stage will
-        # pull the video into the media cache if only the audio was kept. Both go on the
-        # workspace volume, and this stage runs after the expensive LLM ones — a run that
-        # dies here has already paid for everything above it.
-        check_frame_capture_space(current_ws().base_dir)
-        result = insert_frame_captures(result)
-        result = _thin_frame_captures(result)
+        result = _capture_video_frames(result)
 
     _suggest_segments(result, segment_hints)
 
@@ -594,8 +617,8 @@ def run_transcription(
     from kash.exec import kash_runtime
 
     # Set up kash workspace.
+    ws_path = set_model_profile(ws_root, ModelProvider.anthropic, only_if_unset=True)
     kash_setup(kash_ws_root=ws_root, rich_logging=True)
-    ws_path = ws_root / "workspace"
 
     # Run all actions in the context of this workspace.
     with kash_runtime(ws_path, rerun=rerun) as runtime:
@@ -1519,13 +1542,14 @@ def test_format_results_copies_frame_assets() -> None:
             assert frames_assets.name not in html_text
             assert "Transcribed by github.com/jlevy/deep-transcribe" in html_text
             assert "font-family: var(--font-sans) !important" in html_text
-            assert html_text.count("font-size: 9pt") == 3
+            assert html_text.count("font-size: 9pt") == 4
             # The footer note and the page number share a size and alignment so they
             # print on one baseline.
             assert html_text.count("vertical-align: bottom") == 2
             assert "max-width: 45%" in html_text
             assert "color: var(--color-tertiary) !important" in html_text
-            assert ".long-text p:has(> .frame-capture)" in html_text
+            assert ".long-text .original p:has(> .dt-print-frame)" in html_text
+            assert ".dt-print-frame-time" in html_text
             assert "break-inside: avoid" in html_text
             assert ".theme-toggle" in html_text
             assert ".timestamp-link:hover" in html_text

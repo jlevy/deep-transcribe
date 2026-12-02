@@ -1,0 +1,42 @@
+/* Print the same images beside their timestamped turns. */
+(function () {
+  "use strict";
+
+  const placements = [];
+  window.addEventListener("beforeprint", () => {
+    if (placements.length || document.body.classList.contains("dt-no-frames")) return;
+
+    for (const image of document.querySelectorAll(".long-text .original p > img.frame-capture")) {
+      const paragraph = image.parentElement;
+      // Speaker labels move the citation out of its original position before print.
+      const previous = image.previousElementSibling;
+      const citation = previous?.classList.contains("timestamp-link")
+        ? previous
+        : paragraph.querySelector(".timestamp-link");
+      const marker = document.createComment("frame print position");
+      const frame = document.createElement("span");
+      frame.className = "dt-print-frame";
+
+      if (citation) {
+        const time = document.createElement("span");
+        time.className = "dt-print-frame-time";
+        time.textContent = citation.textContent.trim().replace(/^\[|\]$/g, "");
+        time.setAttribute("aria-hidden", "true");
+        frame.append(time);
+      }
+
+      image.replaceWith(marker);
+      frame.prepend(image);
+      paragraph.prepend(frame);
+      placements.push({ image, frame, marker });
+    }
+  });
+
+  window.addEventListener("afterprint", () => {
+    for (const { image, frame, marker } of placements) {
+      marker.replaceWith(image);
+      frame.remove();
+    }
+    placements.length = 0;
+  });
+})();

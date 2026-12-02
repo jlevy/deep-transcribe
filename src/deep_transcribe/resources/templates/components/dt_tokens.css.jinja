@@ -72,6 +72,8 @@
   --dt-text: var(--color-text);           /* content: headings, values, glosses, axis numbers */
   --dt-text-support: var(--color-hint-strong); /* supporting labels: table headers, research notes */
   --dt-text-faint: var(--color-tertiary); /* de-emphasized: bracketed timestamps */
+  --dt-print-stamp-bg: rgba(17, 21, 26, 0.66);
+  --dt-print-stamp-fg: #f8fafc;
 
   /* --- Concept-kind colors (fixed ontology: topic, entity, claim). Set on
      .dt-kind-* wrappers; chips, graph borders, and tracks read --dt-kind-c. --- */
@@ -102,7 +104,7 @@
        1150px  rail + gutter + left-slid column become active
        (print and narrower screens keep the centered document layout) --- */
   --dt-pad: 1rem;          /* panel padding; also the shared text edge */
-  --dt-print-width: 620;   /* px; measured printable content width (read by JS) */
+  --dt-print-width: 650;   /* px; measured printable content width (read by JS) */
   --dt-rail-width: 3.4rem;
   --dt-tl-gap: 0.7rem;     /* between wrapped timeline rows */
   --dt-col-shift: 8rem;    /* how far left of center the column slides */

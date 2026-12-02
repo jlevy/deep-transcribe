@@ -11,9 +11,45 @@ import pytest
 from kash.model import Item, ItemType
 
 from deep_transcribe import transcribe_commands
+from deep_transcribe.model_profiles import MODEL_PROFILES, ModelProvider, model_workspace_path
 from deep_transcribe.transcribe_commands import _media_source_locator, _prepare_source_item
 from deep_transcribe.transcribe_options import TranscribeOptions
 from deep_transcribe.transcription_metadata import get_processing_instructions
+
+
+@pytest.mark.parametrize("saved_model", [None, "gpt-5.6-terra"])
+def test_run_transcription_respects_workspace_model_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, saved_model: str | None
+) -> None:
+    from frontmatter_format import read_yaml_file, write_yaml_file
+    from kash.llm_utils.llm_names import LLMDefault
+
+    params_path = model_workspace_path(tmp_path) / ".kash/settings/params.yml"
+    params_path.parent.mkdir(parents=True)
+    existing = {"custom_parameter": "kept"}
+    if saved_model:
+        existing["standard_llm"] = saved_model
+    write_yaml_file(existing, params_path)
+    observed_models: list[str] = []
+
+    class StopBeforeFetch(Exception):
+        pass
+
+    def check_model_before_fetch(_source: str) -> Item:
+        observed_models.append(LLMDefault.standard.workspace_llm.litellm_name)
+        raise StopBeforeFetch
+
+    monkeypatch.setattr(transcribe_commands, "_prepare_source_item", check_model_before_fetch)
+    with pytest.raises(StopBeforeFetch):
+        transcribe_commands.run_transcription(
+            tmp_path, "https://example.com/video", TranscribeOptions.annotated(), "en"
+        )
+
+    default = MODEL_PROFILES[ModelProvider.anthropic]
+    assert observed_models == [saved_model or default.standard_llm]
+    assert read_yaml_file(params_path) == (
+        existing if saved_model else {**existing, **default.as_params()}
+    )
 
 
 def test_local_media_uses_file_url_without_changing_remote_sources() -> None:
@@ -27,6 +63,28 @@ def test_local_media_uses_file_url_without_changing_remote_sources() -> None:
     assert _media_source_locator("https://example.com/interview") == (
         "https://example.com/interview"
     )
+
+
+def test_audio_only_skips_frame_capture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from kash.model import Format
+    from kash.utils.common.url import Url
+    from kash.workspaces import source_items
+
+    transcript = Item(type=ItemType.doc, body="Timestamped transcript.")
+    resource = Item(
+        type=ItemType.resource, format=Format.url, url=Url((tmp_path / "audio.mp3").as_uri())
+    )
+
+    def upstream(_item: Item) -> Item:
+        return resource
+
+    monkeypatch.setattr(source_items, "find_upstream_resource", upstream)
+
+    def unexpected_disk_check(_path: Path) -> None:
+        pytest.fail("An audio-only run does not allocate frame storage")
+
+    monkeypatch.setattr(transcribe_commands, "check_frame_capture_space", unexpected_disk_check)
+    assert transcribe_commands._capture_video_frames(transcript) is transcript
 
 
 def test_local_media_url_registration_does_not_copy_the_source() -> None:

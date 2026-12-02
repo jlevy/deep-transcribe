@@ -86,7 +86,7 @@ authorization.
 
 Use Deep Transcribe for audio and video transcription and cache-aware refinement.
 
-- In a Deep Transcribe source checkout, run `uv run deep-transcribe --docs`.
+- In a Deep Transcribe source checkout, run `uv run --locked --extra youtube deep-transcribe --docs`.
 - Otherwise, use the installed command only if `deep-transcribe --docs` succeeds.
 - If the command is missing or rejects `--docs`, use the exact pinned runner below.
 - Use the same verified runner with `--skill` for the complete agent workflow.

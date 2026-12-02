@@ -76,7 +76,7 @@ def test_public_guidance_uses_only_the_single_command_contract() -> None:
 def test_skill_runner_selection_handles_source_checkouts_and_stale_path_commands() -> None:
     template = get_skill_template()
 
-    assert "uv run deep-transcribe --docs" in template
+    assert "uv run --locked --extra youtube deep-transcribe --docs" in template
     assert "A command merely existing on `PATH` is not sufficient" in template
     assert "missing or rejects `--docs`" in template
 
@@ -256,7 +256,7 @@ def test_agents_md_block_routes_agents_to_executable_documentation() -> None:
     assert "deep-transcribe --docs" in block
     assert "same verified runner with `--skill`" in block
     assert "- Run `deep-transcribe --skill`" not in block
-    assert "uv run deep-transcribe --docs" in block
+    assert "uv run --locked --extra youtube deep-transcribe --docs" in block
     assert "only if `deep-transcribe --docs` succeeds" in block
     assert "deep-transcribe[youtube]==1.2.3" in block
     assert f"--exclude-newer-package yt-dlp={YTDLP_DISCOVERY_CUTOFF}" in block
