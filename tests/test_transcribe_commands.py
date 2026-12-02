@@ -1691,9 +1691,10 @@ def test_the_page_lets_the_reader_move_and_resize_the_player(tmp_path: Path) -> 
     assert 'const STORE_KEY = "dt:player-geom";' in html
     assert 'const MOVABLE_QUERY = "(min-width: 1200px) and (pointer: fine)";' in html
     assert "const MIN_WIDTH = 280;" in html
-    assert 'grip.className = "dt-player-grip dt-ui";' in html
+    assert "grip.className = `dt-player-grip dt-player-grip-${side} dt-ui`;" in html
+    assert 'grips = ["left", "right"].map((side) => {' in html
     assert 'header.addEventListener("pointerdown", (e) => startGesture(e, "move"));' in html
-    assert 'grip.addEventListener("pointerdown", (e) => startGesture(e, "resize"));' in html
+    assert 'grip.addEventListener("pointerdown", (e) => startGesture(e, "resize", side));' in html
     assert 'header.addEventListener("dblclick"' in html
     # Releasing keeps the box; a cancelled gesture, or the player closing under one
     # (Esc mid-drag hides it and zeroes its measurements), restores it unsaved.

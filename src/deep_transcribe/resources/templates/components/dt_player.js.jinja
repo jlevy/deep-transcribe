@@ -1,4 +1,6 @@
-/* Move the video player by its title bar and resize it from a corner grip.
+/* Move the video player by its title bar and resize it from either lower
+   corner. The left grip keeps the right edge where it is, which suits the
+   player's default place at the upper right; the right grip keeps the left edge.
 
    kash's popover (#yt-popover) is a fixed box placed by stylesheet rules
    marked !important: its own, and this page's upper-right override. Once the
@@ -27,7 +29,7 @@
 
   let pop = null;
   let header = null;
-  let grip = null;
+  let grips = []; // the lower-left and lower-right resize grips
   let geom = null; // the reader's box {x, y, w, h} in CSS px, or null for kash's placement
   let cancelGesture = null; // ends the gesture in progress without keeping it, if any
   const movable = window.matchMedia(MOVABLE_QUERY);
@@ -143,7 +145,14 @@
     }
   }
 
-  /* One pointer gesture on the title bar (move) or the grip (resize). The
+  /* A resized box, clamped, with the edge opposite the grip held in place. */
+  function resized(start, size, side) {
+    const box = clamp({ ...start, ...size });
+    if (side !== "left") return box;
+    return clamp({ ...box, x: start.x + start.w - box.w });
+  }
+
+  /* One pointer gesture on the title bar (move) or a grip (resize). The
      cross-origin player would swallow the pointer the moment it crossed the
      video, so .dt-player-busy takes the iframe out of hit testing until the
      gesture ends. Shift while resizing frees the 16:9 ratio.
@@ -152,7 +161,7 @@
      (pointercancel), or one the player closes under (Esc while dragging), puts
      the box back as it was and saves nothing: once the popover is hidden its
      measurements are zero, so a box computed from them would be wrong. */
-  function startGesture(event, kind) {
+  function startGesture(event, kind, side = "right") {
     if (event.button !== 0 || !canMove()) return;
     if (kind === "move" && event.target.closest("button, a, .yt-controls")) return;
     event.preventDefault();
@@ -167,16 +176,17 @@
     document.body.classList.add("dt-player-busy");
 
     const onMove = (ev) => {
-      const dx = ev.clientX - originX;
+      // Dragging the left grip leftward grows the player, as the right grip does rightward.
+      const dx = (ev.clientX - originX) * (kind === "move" || side === "right" ? 1 : -1);
       const dy = ev.clientY - originY;
       if (kind === "move") {
         geom = clamp({ ...start, x: start.x + dx, y: start.y + dy });
       } else if (ev.shiftKey) {
-        geom = clamp({ ...start, w: start.w + dx, h: start.h + dy });
+        geom = resized(start, { w: start.w + dx, h: start.h + dy }, side);
       } else {
         // The corner follows whichever direction the pointer went further.
         const dw = Math.abs(dx) >= Math.abs(dy / VIDEO_RATIO) ? dx : dy / VIDEO_RATIO;
-        geom = clamp({ ...start, ...sizeForWidth(start.w + dw) });
+        geom = resized(start, sizeForWidth(start.w + dw), side);
       }
       apply(geom);
     };
@@ -223,14 +233,15 @@
     saveGeom();
   }
 
-  function onGripKey(event) {
+  function onGripKey(event, side) {
     if (!canMove()) return;
     const d = arrowDelta(event);
     if (!d) return;
     event.preventDefault();
-    // Right and Down grow the player, Left and Up shrink it, at 16:9.
+    // Down, and the arrow pointing away from the player, grow it at 16:9.
     const start = currentBox();
-    geom = clamp({ ...start, ...sizeForWidth(start.w + d.x + d.y) });
+    const dw = (side === "left" ? -d.x : d.x) + d.y;
+    geom = resized(start, sizeForWidth(start.w + dw), side);
     apply(geom);
     saveGeom();
   }
@@ -238,8 +249,10 @@
   function syncMode() {
     const on = movable.matches;
     header.tabIndex = on ? 0 : -1;
-    grip.tabIndex = on ? 0 : -1;
-    grip.hidden = !on;
+    for (const grip of grips) {
+      grip.tabIndex = on ? 0 : -1;
+      grip.hidden = !on;
+    }
     if (on) refit();
   }
 
@@ -255,20 +268,24 @@
         "farther, and Home puts it back."
     );
 
-    grip = document.createElement("div");
-    grip.className = "dt-player-grip dt-ui";
-    grip.setAttribute("role", "button");
-    grip.setAttribute(
-      "aria-label",
-      "Resize video player. Right or Down arrow grows it, Left or Up shrinks it; " +
-        "Shift plus an arrow takes a bigger step."
-    );
-    pop.appendChild(grip);
+    grips = ["left", "right"].map((side) => {
+      const grip = document.createElement("div");
+      grip.className = `dt-player-grip dt-player-grip-${side} dt-ui`;
+      grip.setAttribute("role", "button");
+      const [grow, shrink] = side === "left" ? ["Left", "Right"] : ["Right", "Left"];
+      grip.setAttribute(
+        "aria-label",
+        `Resize video player from its lower ${side} corner. ${grow} or Down arrow grows ` +
+          `it, ${shrink} or Up shrinks it; Shift plus an arrow takes a bigger step.`
+      );
+      grip.addEventListener("pointerdown", (e) => startGesture(e, "resize", side));
+      grip.addEventListener("keydown", (e) => onGripKey(e, side));
+      pop.appendChild(grip);
+      return grip;
+    });
 
     header.addEventListener("pointerdown", (e) => startGesture(e, "move"));
-    grip.addEventListener("pointerdown", (e) => startGesture(e, "resize"));
     header.addEventListener("keydown", onHeaderKey);
-    grip.addEventListener("keydown", onGripKey);
     header.addEventListener("dblclick", (e) => {
       if (!movable.matches || e.target.closest("button, a, .yt-controls")) return;
       reset();
