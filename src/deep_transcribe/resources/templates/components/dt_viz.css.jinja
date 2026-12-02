@@ -1214,12 +1214,16 @@ body.yt-open #dt-rail {
     box-shadow: none !important;
   }
 
-  /* Speaker names need the same ink contrast as the surrounding print text. */
+  /* Speaker names keep their speaker color on paper, as the bars beside them do.
+     Print always takes the light palette (see the PRINT rule in
+     dt_tokens.css.jinja), whose text-safe hues are all AA on white. */
   strong.dt-speaker-label,
   .dt-stats .dt-speaker-name,
   .dt-name-ref,
   .dt-claim-speaker {
-    color: var(--dt-text) !important;
+    color: var(--dt-c) !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .long-text .original p:has(> .dt-print-frame) {

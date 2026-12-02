@@ -42,7 +42,9 @@
           reading marker, selection states). Data that lives in a hover
           surface on screen reaches print through print-only lines. Charts
           re-render at --dt-print-width during printing so type keeps its
-          real size.
+          real size. Paper is white, so print always takes the light speaker
+          palette, even from a page showing the dark theme, and speaker names
+          print in their speaker color like the fills beside them.
    ============================================================================ */
 
 :root {
@@ -128,7 +130,7 @@
      headings — never do, in the text, the panels, or a tooltip. Faux small caps,
      not font-variant, which depends on the face. --- */
   --dt-name-transform: uppercase;
-  --dt-name-size: 0.82em;
+  --dt-name-size: 0.9em;   /* below body size, but not shrunk to a footnote */
   --dt-name-spacing: 0.05em;
 
   /* --- Heading scale. --- */
@@ -144,16 +146,19 @@
   --dt-leading-tip-text: 1.45;
 }
 
-[data-theme="dark"] {
-  /* Same hues, lightened to stay AA against the dark background. */
-  --dt-sp-0: #3bc9db;
-  --dt-sp-1: #ffc078;
-  --dt-sp-2: #b197fc;
-  --dt-sp-3: #faa2c1;
-  --dt-sp-4: #8ce99a;
-  --dt-sp-5: #74c0fc;
-  --dt-sp-6: #ffa94d;
-  --dt-sp-7: #a5b4d4;
+/* Screen only: paper is white, so print keeps the light hues above. */
+@media screen {
+  [data-theme="dark"] {
+    /* Same hues, lightened to stay AA against the dark background. */
+    --dt-sp-0: #3bc9db;
+    --dt-sp-1: #ffc078;
+    --dt-sp-2: #b197fc;
+    --dt-sp-3: #faa2c1;
+    --dt-sp-4: #8ce99a;
+    --dt-sp-5: #74c0fc;
+    --dt-sp-6: #ffa94d;
+    --dt-sp-7: #a5b4d4;
+  }
 }
 
 /* One class per speaker slot; components read only the indirection vars. */

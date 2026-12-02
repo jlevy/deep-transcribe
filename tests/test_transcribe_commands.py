@@ -1609,3 +1609,22 @@ def test_a_page_off_http_says_why_video_links_leave(tmp_path: Path) -> None:
     assert 'frame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin")' in html
     print_block = html[html.index("Held out: viewport-bound chrome") :]
     assert ".dt-file-notice" in print_block[: print_block.index("display: none !important")]
+
+
+def test_the_page_prints_speaker_names_in_their_speaker_color(tmp_path: Path) -> None:
+    html = _render_page(
+        tmp_path / "workspace",
+        "https://www.youtube.com/watch?v=abcdefghijk",
+        "https://img.youtube.com/vi/abcdefghijk/sddefault.jpg",
+        minify=False,
+    )
+
+    rule = re.search(
+        r"strong\.dt-speaker-label,\s*\.dt-stats \.dt-speaker-name,\s*\.dt-name-ref,\s*"
+        r"\.dt-claim-speaker\s*\{([^}]*)\}",
+        html,
+    )
+    assert rule
+    assert "color: var(--dt-c) !important" in rule[1]
+    assert "print-color-adjust: exact" in rule[1]
+    assert "--dt-name-size: 0.9em" in html
