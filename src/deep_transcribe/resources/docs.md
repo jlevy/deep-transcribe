@@ -482,6 +482,10 @@ The page's frame images go in a sibling folder named after the page,
 `./hotel-check-in.assets/`, and the page's references point there, so the two can be moved
 or shared together.
 A rerun replaces the page and rebuilds that folder from what the page references now.
+Only a folder an earlier `--html` export wrote is replaced; it holds a small
+`deep-transcribe-assets.json` file that marks it.
+If a folder of that name exists without it, the export stops and leaves it alone, so move
+it or choose another PATH.
 The workspace export is kept as it was.
 With `--json`, `html` is PATH and `workspace_html` is the workspace export.
 `--open` serves the PATH copy, and `--pdf` prints it.

@@ -4,11 +4,18 @@ sibling `<stem>.assets/` folder. A copy whose references point at the old folder
 loads with every frame broken, so the references are checked on disk, not as strings.
 """
 
+import json
+import os
+import stat
+from html.parser import HTMLParser
 from pathlib import Path
+from typing import override
+from urllib.parse import unquote
 
 import pytest
 
 from deep_transcribe.html_export import (
+    ASSETS_MARKER,
     HtmlExportError,
     assets_dir_for,
     export_html,
@@ -77,7 +84,7 @@ def test_a_rerun_replaces_the_page_and_rebuilds_its_assets(tmp_path: Path) -> No
     export_html(source, destination)
 
     assets = tmp_path / "transcript.assets"
-    assert sorted(p.name for p in assets.iterdir()) == ["frame_0000.jpg"]
+    assert sorted(p.name for p in assets.iterdir()) == [ASSETS_MARKER, "frame_0000.jpg"]
     assert (assets / "frame_0000.jpg").read_bytes() == b"zero again"
     assert unresolved_references(destination) == []
     # Nothing staged or retired is left beside the page.
@@ -88,19 +95,57 @@ def test_a_rerun_replaces_the_page_and_rebuilds_its_assets(tmp_path: Path) -> No
     ]
 
 
-def test_a_page_without_assets_clears_a_stale_folder(tmp_path: Path) -> None:
-    source = tmp_path / "exports" / "watch_1.html"
-    source.parent.mkdir()
-    source.write_text("<html><body><p>No frames.</p></body></html>", encoding="utf-8")
+def test_a_page_without_assets_clears_the_folder_an_earlier_export_wrote(
+    tmp_path: Path,
+) -> None:
+    exports = tmp_path / "ws" / "exports"
+    source = _workspace_export(exports, {"frame_0009.jpg": b"old"})
     destination = tmp_path / "page.html"
-    stale = tmp_path / "page.assets"
-    stale.mkdir()
-    (stale / "frame_0009.jpg").write_bytes(b"old")
+    export_html(source, destination)
+    assert (tmp_path / "page.assets" / "frame_0009.jpg").exists()
+
+    source.write_text("<html><body><p>No frames.</p></body></html>", encoding="utf-8")
+    export_html(source, destination)
+
+    assert not (tmp_path / "page.assets").exists()
+    assert destination.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("frames", [{"frame_0000.jpg": b"zero"}, {}], ids=["assets", "none"])
+def test_a_folder_the_export_did_not_write_is_left_alone(
+    tmp_path: Path, frames: dict[str, bytes]
+) -> None:
+    """
+    `<stem>.assets/` beside PATH may be the user's own folder. Without the marker an
+    earlier export leaves, it is not ours to replace, whether or not the page has assets,
+    and nothing is written at all.
+    """
+    source = _workspace_export(tmp_path / "ws" / "exports", frames)
+    destination = tmp_path / "share" / "talk.html"
+    theirs = tmp_path / "share" / "talk.assets"
+    theirs.mkdir(parents=True)
+    (theirs / "notes.txt").write_text("mine")
+    (theirs / "frame_0000.jpg").write_bytes(b"my own photo")
+
+    with pytest.raises(HtmlExportError, match="was not written by deep-transcribe"):
+        export_html(source, destination)
+
+    assert (theirs / "notes.txt").read_text() == "mine"
+    assert (theirs / "frame_0000.jpg").read_bytes() == b"my own photo"
+    assert sorted(p.name for p in theirs.iterdir()) == ["frame_0000.jpg", "notes.txt"]
+    assert sorted(p.name for p in theirs.parent.iterdir()) == ["talk.assets"]
+
+
+def test_the_marker_is_a_plain_file_the_page_never_references(tmp_path: Path) -> None:
+    source = _workspace_export(tmp_path / "ws" / "exports", {"frame_0000.jpg": b"zero"})
+    destination = tmp_path / "talk.html"
 
     export_html(source, destination)
 
-    assert not stale.exists()
-    assert destination.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    marker = tmp_path / "talk.assets" / ASSETS_MARKER
+    assert not ASSETS_MARKER.startswith(".")
+    assert json.loads(marker.read_text(encoding="utf-8"))["page"] == "talk.html"
+    assert ASSETS_MARKER not in destination.read_text(encoding="utf-8")
 
 
 def test_text_that_only_looks_like_a_reference_reaches_nothing_outside(tmp_path: Path) -> None:
@@ -115,8 +160,13 @@ def test_text_that_only_looks_like_a_reference_reaches_nothing_outside(tmp_path:
     export_html(source, tmp_path / "out" / "page.html")
 
     assert sorted(p.name for p in (tmp_path / "out" / "page.assets").iterdir()) == [
-        "frame_0000.jpg"
+        ASSETS_MARKER,
+        "frame_0000.jpg",
     ]
+    # Visible text keeps its words: only attribute values are references.
+    assert "<p>see watch_1_2.assets/../../../secret.txt</p>" in (
+        tmp_path / "out" / "page.html"
+    ).read_text(encoding="utf-8")
 
 
 def test_unresolved_references_skips_urls_and_fragments(tmp_path: Path) -> None:
@@ -175,3 +225,212 @@ def test_a_real_export_with_frames_copies_cleanly(tmp_path: Path) -> None:
     )
     assert unresolved_references(destination) == []
     assert unresolved_references(workspace_html) == []
+
+
+class _Images(HTMLParser):
+    """The decoded `src` of every image, the way a browser reads the attribute."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.sources: list[str] = []
+
+    @override
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "img":
+            self.sources.extend(value or "" for name, value in attrs if name == "src")
+
+
+def _image_sources(page: Path) -> list[str]:
+    images = _Images()
+    images.feed(page.read_text(encoding="utf-8"))
+    return images.sources
+
+
+@pytest.mark.parametrize(
+    "stem",
+    ["talk #3", 'Q&A "live"', "a\\1b", "two  spaces & more", "calf\u00e9 <b>"],
+)
+def test_an_unusual_page_name_gives_working_references(tmp_path: Path, stem: str) -> None:
+    """
+    The new folder name is URL-encoded and then HTML-escaped where it is inserted, so a
+    `#` is not a fragment, a quote does not end the attribute, and a backslash is not a
+    regex group reference.
+    """
+    exports = tmp_path / "ws" / "exports"
+    source = _workspace_export(exports, {"frame_0000.jpg": b"zero", "frame_0001.jpg": b"one"})
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            "</head>",
+            '<script type="application/json" id="dt-transcript-index">'
+            '{"frames":[{"uid":"f0","src":"watch_1_2.assets/frame_0000.jpg"}]}</script></head>',
+        ),
+        encoding="utf-8",
+    )
+    destination = tmp_path / "share" / f"{stem}.html"
+
+    export_html(source, destination)
+
+    assets = tmp_path / "share" / f"{stem}.assets"
+    sources = _image_sources(destination)
+    assert len(sources) == 2
+    for src in sources:
+        # What a browser would load, relative to the page.
+        assert (destination.parent / unquote(src)).is_file(), src
+        assert unquote(src).startswith(f"{stem}.assets/")
+    assert sorted(p.name for p in assets.iterdir()) == [
+        ASSETS_MARKER,
+        "frame_0000.jpg",
+        "frame_0001.jpg",
+    ]
+    assert unresolved_references(destination) == []
+    html = destination.read_text(encoding="utf-8")
+    index = html[html.index('{"frames"') : html.index("</script>", html.index('{"frames"'))]
+    frame_src = json.loads(index)["frames"][0]["src"]
+    assert (destination.parent / unquote(frame_src)).read_bytes() == b"zero"
+
+
+def test_a_reference_that_does_not_resolve_after_export_is_an_error(tmp_path: Path) -> None:
+    source = _workspace_export(tmp_path / "ws" / "exports", {"frame_0000.jpg": b"zero"})
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            "</body>", '<img src="watch_1_2.assets/frame_0404.jpg"></body>'
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(HtmlExportError, match="do not resolve: watch_1_2.assets/frame_0404.jpg"):
+        export_html(source, tmp_path / "page.html")
+
+
+@pytest.mark.parametrize("umask", [0o022, 0o027, 0o002])
+def test_the_assets_folder_gets_the_umask_permissions(tmp_path: Path, umask: int) -> None:
+    source = _workspace_export(tmp_path / "ws" / "exports", {"frame_0000.jpg": b"zero"})
+    previous = os.umask(umask)
+    try:
+        export_html(source, tmp_path / "page.html")
+    finally:
+        os.umask(previous)
+
+    mode = stat.S_IMODE((tmp_path / "page.assets").stat().st_mode)
+    assert mode == 0o777 & ~umask, oct(mode)
+
+
+def _case_insensitive(directory: Path) -> bool:
+    probe = directory / "CaseProbe"
+    probe.touch()
+    try:
+        return (directory / "caseprobe").exists()
+    finally:
+        probe.unlink()
+
+
+def test_a_case_variant_of_the_workspace_export_is_refused(tmp_path: Path) -> None:
+    exports = tmp_path / "exports"
+    source = _workspace_export(exports, {"frame_0000.jpg": b"zero"})
+    if not _case_insensitive(exports):
+        pytest.skip("this filesystem is case-sensitive")
+    before = source.read_text(encoding="utf-8")
+
+    with pytest.raises(HtmlExportError, match="workspace export itself"):
+        export_html(source, exports / "WATCH_1_2.html")
+    # Another suffix gives another page, but the same assets folder under another case.
+    with pytest.raises(HtmlExportError, match="workspace's assets"):
+        export_html(source, exports / "Watch_1_2.htm")
+
+    assert source.read_text(encoding="utf-8") == before
+    assert (exports / "watch_1_2.assets" / "frame_0000.jpg").read_bytes() == b"zero"
+    assert not (exports / "Watch_1_2.htm").exists()
+
+
+def test_a_hard_link_to_the_workspace_export_is_refused(tmp_path: Path) -> None:
+    source = _workspace_export(tmp_path / "exports", {"frame_0000.jpg": b"zero"})
+    linked = tmp_path / "linked.html"
+    os.link(source, linked)
+
+    with pytest.raises(HtmlExportError, match="workspace export itself"):
+        export_html(source, linked)
+
+
+def _two_folder_page(exports: Path, first: bytes, second: bytes) -> Path:
+    for folder, data in (("a.assets", first), ("b.assets", second)):
+        (exports / folder).mkdir(parents=True)
+        (exports / folder / "f.jpg").write_bytes(data)
+    page = exports / "watch_1.html"
+    page.write_text('<img src="a.assets/f.jpg"><img src="b.assets/f.jpg">', encoding="utf-8")
+    return page
+
+
+def test_different_assets_with_one_name_collide(tmp_path: Path) -> None:
+    source = _two_folder_page(tmp_path / "exports", b"one", b"two")
+
+    with pytest.raises(HtmlExportError, match="Two different assets"):
+        export_html(source, tmp_path / "page.html")
+
+    assert not (tmp_path / "page.assets").exists()
+    assert not (tmp_path / "page.html").exists()
+
+
+def test_identical_assets_with_one_name_share_the_copy(tmp_path: Path) -> None:
+    source = _two_folder_page(tmp_path / "exports", b"same", b"same")
+    destination = tmp_path / "page.html"
+
+    export_html(source, destination)
+
+    assert _image_sources(destination) == ["page.assets/f.jpg", "page.assets/f.jpg"]
+    assert unresolved_references(destination) == []
+
+
+def test_only_attribute_references_to_copied_files_are_rewritten(tmp_path: Path) -> None:
+    """
+    Prose, comments, and ordinary scripts that mention an asset path keep their words; only
+    `src`, `href`, `srcset`, and `poster` values naming a copied file move to the new folder.
+    """
+    exports = tmp_path / "ws" / "exports"
+    source = _workspace_export(exports, {"frame_0000.jpg": b"zero", "frame_0001.jpg": b"one"})
+    source.write_text(
+        source.read_text(encoding="utf-8").replace(
+            "</body>",
+            "<p>Frames live in watch_1_2.assets/frame_0000.jpg and notes.assets/x.jpg.</p>"
+            "<!-- watch_1_2.assets/frame_0001.jpg -->"
+            '<img srcset="watch_1_2.assets/frame_0000.jpg 1x, watch_1_2.assets/frame_0001.jpg 2x">'
+            '<video poster="watch_1_2.assets/frame_0001.jpg"></video>'
+            '<a href="watch_1_2.assets/frame_0000.jpg">full size</a></body>',
+        ),
+        encoding="utf-8",
+    )
+
+    export_html(source, tmp_path / "page.html")
+
+    html = (tmp_path / "page.html").read_text(encoding="utf-8")
+    assert "<p>Frames live in watch_1_2.assets/frame_0000.jpg and notes.assets/x.jpg.</p>" in html
+    assert "<!-- watch_1_2.assets/frame_0001.jpg -->" in html
+    assert "const n = 'x.assets/y.jpg';" in html
+    assert 'srcset="page.assets/frame_0000.jpg 1x, page.assets/frame_0001.jpg 2x"' in html
+    assert 'poster="page.assets/frame_0001.jpg"' in html
+    assert '<a href="page.assets/frame_0000.jpg">' in html
+    assert unresolved_references(tmp_path / "page.html") == []
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "watch_1_2.assets/..\\..\\secret.txt",
+        "watch_1_2.assets/C:/secret.txt",
+        "watch_1_2.assets/../../secret.txt",
+        "watch_1_2.assets/%2e%2e/%2e%2e/secret.txt",
+    ],
+)
+def test_a_reference_that_leaves_its_folder_copies_nothing(tmp_path: Path, reference: str) -> None:
+    exports = tmp_path / "ws" / "exports"
+    source = _workspace_export(exports, {"frame_0000.jpg": b"zero"})
+    (tmp_path / "ws" / "secret.txt").write_text("private")
+    source.write_text(
+        source.read_text(encoding="utf-8").replace("</body>", f'<img src="{reference}"></body>'),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(HtmlExportError, match="do not resolve"):
+        export_html(source, tmp_path / "out" / "page.html")
+
+    copied = sorted(p.name for p in (tmp_path / "out").rglob("*"))
+    assert "secret.txt" not in copied

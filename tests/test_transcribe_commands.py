@@ -1573,6 +1573,46 @@ def test_the_thumbnail_link_survives_minification(tmp_path: Path) -> None:
     assert re.search(r'href="?https://www\.youtube\.com/watch\?v=abcdefghijk[" >]', link[0])
 
 
+def test_the_page_carries_no_workspace_store_path(tmp_path: Path) -> None:
+    """
+    kash marks each timestamp citation with the workspace path of its source resource.
+    Nothing in the page reads it, and a shared page should not carry a path from inside
+    the workspace, so the export drops it and keeps the timestamp.
+    """
+    from kash.exec import kash_runtime
+    from kash.media_base.timestamp_citations import format_timestamp_citation
+    from kash.model import Format
+    from kash.utils.common.url import Url
+    from kash.workspaces import current_ws
+
+    # Without a media URL kash leaves the time unlinked; the span is otherwise the same.
+    citation = format_timestamp_citation(None, "resources/watch_1.resource.yml", 1.84)
+    assert 'data-src="resources/watch_1.resource.yml"' in citation
+    with kash_runtime(tmp_path / "workspace"):
+        ws = current_ws()
+        item = Item(
+            type=ItemType.doc,
+            format=Format.md_html,
+            title=PAGE_TITLE,
+            url=Url("https://www.youtube.com/watch?v=abcdefghijk"),
+            body=f"<p>Welcome to the hotel.{citation}</p>",
+        )
+        ws.save(item)
+        for minify in (False, True):
+            _, html_path = transcribe_commands.format_results(
+                item, ws.base_dir, no_minify=not minify
+            )
+            html = html_path.read_text()
+            assert "data-src" not in html
+            assert re.search(r'data-timestamp="?1\.84', html)
+
+    # And nothing in the page's own scripts would miss it.
+    components = Path(transcribe_commands.__file__).parent / "resources" / "templates"
+    for script in components.rglob("*.jinja"):
+        text = script.read_text(encoding="utf-8")
+        assert "data-src" not in text and "dataset.src" not in text, script
+
+
 def test_a_non_youtube_thumbnail_stays_a_plain_image(tmp_path: Path) -> None:
     html = _render_page(
         tmp_path / "workspace",

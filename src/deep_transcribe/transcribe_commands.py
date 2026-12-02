@@ -1194,6 +1194,22 @@ def link_source_thumbnail(html: str, source_url: str | None, title: str) -> str:
     return _THUMBNAIL_IMG.sub(wrap, html, count=1)
 
 
+# A citation span's start tag, as kash's `format_timestamp_citation` writes it.
+_CITATION_TAG = re.compile(r'<span\b[^>]*\bclass="[^"]*\bcitation\b[^"]*"[^>]*>')
+_DATA_SRC_ATTR = re.compile(r'\s+data-src="[^"]*"')
+
+
+def drop_citation_sources(html: str) -> str:
+    """
+    Remove the `data-src` kash puts on every timestamp citation.
+
+    It names the workspace's own store path for the source (`resources/watch_1.resource.yml`),
+    which means nothing outside the workspace and nothing in the page reads, so a page that
+    is shared should not carry it. The `data-timestamp` beside it is what the page uses.
+    """
+    return _CITATION_TAG.sub(lambda tag: _DATA_SRC_ATTR.sub("", tag[0]), html)
+
+
 # Matches a sidematter assets directory prefix in an image path, e.g.
 # `watch_step13_insert_frame_captures_1.doc.assets/frame_0000.jpg`.
 _ASSETS_REF = re.compile(r"(?P<prefix>[A-Za-z0-9][A-Za-z0-9._-]*\.assets)/")
@@ -1438,6 +1454,7 @@ def format_results(
     body = link_source_thumbnail(
         body, result_item.url, result_item.title or result_item.pick_title()
     )
+    body = drop_citation_sources(body)
     raw_html_item.body = inject_page_config(body, elements, grouping)
     current_ws().save(raw_html_item)
 
